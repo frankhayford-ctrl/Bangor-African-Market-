@@ -1,0 +1,132 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import type { Role } from "@/lib/types";
+
+export function AddDriverForm() {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState("");
+  const [ok, setOk] = useState("");
+
+  async function onSubmit(formData: FormData) {
+    setError("");
+    setOk("");
+    const res = await fetch("/api/admin/drivers", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: String(formData.get("email") || ""),
+        vehicleInfo: String(formData.get("vehicleInfo") || ""),
+        active: true,
+      }),
+    });
+    const data = (await res.json().catch(() => null)) as { error?: string } | null;
+    if (!res.ok) {
+      setError(data?.error || "Could not add driver");
+      return;
+    }
+    setOk("Driver added");
+    startTransition(() => router.refresh());
+  }
+
+  return (
+    <form action={onSubmit} className="space-y-3">
+      <label className="field">
+        <span>Driver email</span>
+        <input name="email" type="email" required placeholder="driver@email.com" />
+      </label>
+      <label className="field">
+        <span>Vehicle</span>
+        <input name="vehicleInfo" placeholder="Blue Honda Civic" />
+      </label>
+      <button type="submit" disabled={pending} className="btn-primary">
+        {pending ? "Adding…" : "Add driver"}
+      </button>
+      {error ? <p className="text-sm text-rose-700">{error}</p> : null}
+      {ok ? <p className="text-sm text-emerald-700">{ok}</p> : null}
+    </form>
+  );
+}
+
+export function AssignRoleForm() {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState("");
+  const [ok, setOk] = useState("");
+
+  async function onSubmit(formData: FormData) {
+    setError("");
+    setOk("");
+    const res = await fetch("/api/admin/roles", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: String(formData.get("email") || ""),
+        role: String(formData.get("role") || "") as Role,
+      }),
+    });
+    const data = (await res.json().catch(() => null)) as { error?: string } | null;
+    if (!res.ok) {
+      setError(data?.error || "Could not assign role");
+      return;
+    }
+    setOk("Role updated");
+    startTransition(() => router.refresh());
+  }
+
+  return (
+    <form action={onSubmit} className="space-y-3">
+      <label className="field">
+        <span>User email</span>
+        <input name="email" type="email" required />
+      </label>
+      <label className="field">
+        <span>Role</span>
+        <select name="role" defaultValue="shopper">
+          <option value="shopper">Shopper</option>
+          <option value="store_owner">Store owner</option>
+          <option value="driver">Driver</option>
+          <option value="admin">Admin</option>
+        </select>
+      </label>
+      <button type="submit" disabled={pending} className="btn-secondary">
+        {pending ? "Saving…" : "Assign role"}
+      </button>
+      {error ? <p className="text-sm text-rose-700">{error}</p> : null}
+      {ok ? <p className="text-sm text-emerald-700">{ok}</p> : null}
+    </form>
+  );
+}
+
+export function DriverActiveToggle({
+  profileId,
+  active,
+}: {
+  profileId: string;
+  active: boolean;
+}) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+
+  async function toggle() {
+    await fetch("/api/admin/drivers", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ profileId, active: !active }),
+    });
+    startTransition(() => router.refresh());
+  }
+
+  return (
+    <button
+      type="button"
+      disabled={pending}
+      onClick={toggle}
+      className="btn-secondary !px-3 !py-2 text-xs"
+    >
+      {active ? "Deactivate" : "Activate"}
+    </button>
+  );
+}

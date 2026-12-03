@@ -1,0 +1,60 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { AddToCartButton } from "@/components/AddToCartButton";
+import { ProductArt } from "@/components/ProductArt";
+import { getCurrentProfile } from "@/lib/auth";
+import { money } from "@/lib/format";
+import { sql } from "@/lib/db";
+import type { Product } from "@/lib/types";
+
+export default async function ProductPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const productId = Number(id);
+  if (!Number.isFinite(productId)) notFound();
+
+  const rows = await sql<Product>("select * from products where id = $1", [
+    productId,
+  ]);
+  const product = rows[0];
+  if (!product || !product.active) notFound();
+
+  const { profile } = await getCurrentProfile();
+
+  return (
+    <div className="grid gap-8 lg:grid-cols-[1.05fr_0.95fr]">
+      <div className="overflow-hidden rounded-[2rem] border border-[var(--line)] aspect-[5/4]">
+        <ProductArt
+          tone={product.image_tone}
+          imageUrl={product.image_url}
+          name={product.name}
+        />
+      </div>
+      <div className="space-y-5">
+        <Link href="/#market" className="text-sm text-[var(--muted)] hover:text-[var(--brand)]">
+          ← Back to market
+        </Link>
+        <div>
+          <p className="text-xs uppercase tracking-[0.18em] text-[var(--muted)]">
+            {product.category}
+          </p>
+          <h1 className="mt-2 font-display text-4xl text-[var(--brand)] sm:text-5xl">
+            {product.name}
+          </h1>
+          <p className="mt-4 text-lg text-[var(--muted)]">{product.description}</p>
+        </div>
+        <p className="font-display text-3xl text-[var(--ink)]">
+          {money(product.price_cents)}
+        </p>
+        {profile ? (
+          <AddToCartButton productId={product.id} className="w-full sm:w-auto" />
+        ) : (
+          <p className="text-sm text-[var(--muted)]">Sign in to add this to your cart.</p>
+        )}
+      </div>
+    </div>
+  );
+}
