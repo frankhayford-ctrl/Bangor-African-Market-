@@ -4,6 +4,7 @@ import { OrderStatusLive } from "@/components/OrderStatusLive";
 import { getCurrentProfile, canAccessStore, canAccessAdmin } from "@/lib/auth";
 import { formatWhen, money } from "@/lib/format";
 import { getOrder, getOrderItems } from "@/lib/orders";
+import { getStatusReachedAt } from "@/lib/status-history";
 import { orderProgressSnapshot } from "@/lib/tracker";
 import { sql } from "@/lib/db";
 import type { Store } from "@/lib/types";
@@ -66,7 +67,7 @@ export default async function OrderDetailPage({
       </div>
 
       <OrderStatusLive
-        initial={orderProgressSnapshot(order)}
+        initial={orderProgressSnapshot(order, await getStatusReachedAt(order.id))}
         payNote={
           placed
             ? {

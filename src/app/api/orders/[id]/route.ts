@@ -1,5 +1,6 @@
 import { canAccessAdmin, canAccessStore } from "@/lib/auth";
 import { getOrder } from "@/lib/orders";
+import { getStatusReachedAt } from "@/lib/status-history";
 import { orderProgressSnapshot } from "@/lib/tracker";
 import { jsonOk, requireProfile } from "../../_helpers";
 
@@ -30,5 +31,6 @@ export async function GET(
     );
   }
 
-  return jsonOk({ order: orderProgressSnapshot(order) });
+  const events = await getStatusReachedAt(order.id);
+  return jsonOk({ order: orderProgressSnapshot(order, events) });
 }

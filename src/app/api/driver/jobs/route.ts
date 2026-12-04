@@ -1,5 +1,5 @@
 import { sql } from "@/lib/db";
-import { getOrder, notify } from "@/lib/orders";
+import { claimDelivery, getOrder, notify } from "@/lib/orders";
 import { jsonOk, requireRole } from "../../_helpers";
 
 export async function POST(request: Request) {
@@ -33,14 +33,7 @@ export async function POST(request: Request) {
     [auth.profile.id],
   );
 
-  await sql(
-    `update orders
-     set driver_id = $2,
-         status = case when status = 'ready' then 'out_for_delivery' else status end,
-         updated_at = now()
-     where id = $1`,
-    [orderId, auth.profile.id],
-  );
+  await claimDelivery(orderId, auth.profile.id);
 
   await notify(
     order.shopper_id,

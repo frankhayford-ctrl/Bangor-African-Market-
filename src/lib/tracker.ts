@@ -1,4 +1,5 @@
 import { statusLabel } from "./format";
+import type { StatusReachedAt } from "./status-history";
 import type {
   FulfillmentType,
   OrderStatus,
@@ -9,19 +10,18 @@ import type {
  * Step list for one order.
  *
  * Pickup and delivery share Pending → Accepted → Ready, then branch.
- * Cancelled is not a step on that path. Rejected orders stay `cancelled`
- * and the tracker draws them as stopped, with the shopper-facing reason
- * when one was saved.
+ * Cancelled is not a step on that path. A stopped order shows the reason
+ * when one was saved. With no reason, a reject from Pending says the store
+ * did not accept it. A cancel after Accepted says the store cancelled it
+ * after accepting it.
  *
- * Times: orders only store `created_at` (placed, which is when Pending
- * started) and `updated_at` (the last write). There is no per-step history,
- * so earlier steps besides Pending have no time. `updated_at` is shown on
- * the current step only after the order leaves Pending, because confirming
- * payment also rewrites `updated_at` while the order is still Pending.
- * A later non-status write (a driver claim on an order already out for
- * delivery) can move `updated_at` without a new status. No extra table
- * was added for that.
+ * Times come from order_status_events. A step with no row has no time.
+ * Older orders are backfilled with Pending only.
  */
+
+export const CANCELLED_WITHOUT_ACCEPT = "The store did not accept this order.";
+export const CANCELLED_AFTER_ACCEPT =
+  "The store cancelled this order after accepting it.";
 
 const PICKUP_FLOW = [
   "pending",
@@ -76,9 +76,8 @@ export type OrderProgressSnapshot = {
   rejectReason: string;
   createdAt: string;
   updatedAt: string;
+  events: StatusReachedAt;
 };
-
-const CANCELLED_FALLBACK = "The store did not accept this order.";
 
 export function fulfillmentSteps(fulfillment: FulfillmentType): OrderStatus[] {
   return fulfillment === "pickup" ? [...PICKUP_FLOW] : [...DELIVERY_FLOW];
@@ -87,54 +86,59 @@ export function fulfillmentSteps(fulfillment: FulfillmentType): OrderStatus[] {
 export function buildOrderTracker(input: {
   status: OrderStatus;
   fulfillment: FulfillmentType;
-  createdAt?: string | null;
-  updatedAt?: string | null;
   rejectReason?: string | null;
+  events?: StatusReachedAt | null;
 }): OrderTrackerModel {
   const cancelled = input.status === "cancelled";
   const steps = fulfillmentSteps(input.fulfillment);
   const currentIndex = cancelled ? -1 : steps.indexOf(input.status);
-  const createdAt = presentTime(input.createdAt);
-  const updatedAt = presentTime(input.updatedAt);
+  const events = cleanEvents(input.events);
   const reason = (input.rejectReason ?? "").trim();
+  const accepted = events.accepted != null;
+
+  let cancelledDetail: string | null = null;
+  if (cancelled) {
+    if (reason) cancelledDetail = reason;
+    else if (accepted) cancelledDetail = CANCELLED_AFTER_ACCEPT;
+    else cancelledDetail = CANCELLED_WITHOUT_ACCEPT;
+  }
 
   return {
     fulfillment: input.fulfillment,
     cancelled,
-    cancelledDetail: cancelled ? reason || CANCELLED_FALLBACK : null,
-    cancelledAt: cancelled ? updatedAt : null,
+    cancelledDetail,
+    cancelledAt: cancelled ? (events.cancelled ?? null) : null,
     steps: steps.map((status, index) => {
       let state: TrackerStepState = "upcoming";
-      if (currentIndex !== -1) {
+      if (cancelled) {
+        if (events[status]) state = "complete";
+      } else if (currentIndex !== -1) {
         if (index < currentIndex) state = "complete";
         else if (index === currentIndex) state = "current";
-      }
-
-      let reachedAt: string | null = null;
-      if (state === "complete" && status === "pending") reachedAt = createdAt;
-      if (state === "current") {
-        reachedAt = status === "pending" ? createdAt : updatedAt;
       }
 
       return {
         status,
         label: statusLabel(status),
         state,
-        reachedAt,
+        reachedAt: state === "upcoming" ? null : (events[status] ?? null),
       };
     }),
   };
 }
 
-export function orderProgressSnapshot(order: {
-  id: number | string;
-  status: OrderStatus;
-  fulfillment_type: FulfillmentType;
-  payment_status: PaymentStatus;
-  reject_reason?: string | null;
-  created_at: unknown;
-  updated_at: unknown;
-}): OrderProgressSnapshot {
+export function orderProgressSnapshot(
+  order: {
+    id: number | string;
+    status: OrderStatus;
+    fulfillment_type: FulfillmentType;
+    payment_status: PaymentStatus;
+    reject_reason?: string | null;
+    created_at: unknown;
+    updated_at: unknown;
+  },
+  events: StatusReachedAt = {},
+): OrderProgressSnapshot {
   return {
     id: Number(order.id),
     status: order.status,
@@ -143,19 +147,20 @@ export function orderProgressSnapshot(order: {
     rejectReason: (order.reject_reason ?? "").trim(),
     createdAt: toIso(order.created_at),
     updatedAt: toIso(order.updated_at),
+    events: cleanEvents(events),
   };
 }
 
 export function trackerForOrder(
   order: Parameters<typeof orderProgressSnapshot>[0],
+  events: StatusReachedAt = {},
 ): OrderTrackerModel {
-  const snapshot = orderProgressSnapshot(order);
+  const snapshot = orderProgressSnapshot(order, events);
   return buildOrderTracker({
     status: snapshot.status,
     fulfillment: snapshot.fulfillmentType,
-    createdAt: snapshot.createdAt,
-    updatedAt: snapshot.updatedAt,
     rejectReason: snapshot.rejectReason,
+    events: snapshot.events,
   });
 }
 
@@ -173,8 +178,26 @@ export function isOrderProgressSnapshot(
     (row.paymentStatus === "unpaid" || row.paymentStatus === "confirmed") &&
     typeof row.rejectReason === "string" &&
     typeof row.createdAt === "string" &&
-    typeof row.updatedAt === "string"
+    typeof row.updatedAt === "string" &&
+    isReachedAt(row.events)
   );
+}
+
+function isReachedAt(value: unknown): value is StatusReachedAt {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  return Object.entries(value).every(
+    ([status, time]) => isOrderStatus(status) && typeof time === "string",
+  );
+}
+
+function cleanEvents(events: StatusReachedAt | null | undefined): StatusReachedAt {
+  const cleaned: StatusReachedAt = {};
+  if (!events) return cleaned;
+  for (const status of ORDER_STATUSES) {
+    const iso = presentTime(events[status]);
+    if (iso) cleaned[status] = iso;
+  }
+  return cleaned;
 }
 
 function isOrderStatus(value: unknown): value is OrderStatus {

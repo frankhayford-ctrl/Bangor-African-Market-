@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { OrderTracker } from "@/components/OrderTracker";
 import { PaymentPill, StatusPill } from "@/components/StatusPill";
 import { formatWhen, money } from "@/lib/format";
@@ -15,13 +16,22 @@ const POLL_MS = 5000;
 export function OrderStatusLive({
   initial,
   payNote,
+  watchActions = false,
 }: {
   initial: OrderProgressSnapshot;
   payNote?: { totalCents: number; cashapp: string; zelle: string } | null;
+  /** Owner page: refresh the action buttons when the order moves, unless a form is in use. */
+  watchActions?: boolean;
 }) {
-  const [snapshot, setSnapshot] = useState(initial);
+  const router = useRouter();
+  const [polled, setPolled] = useState<OrderProgressSnapshot | null>(null);
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const refreshLock = useRef(false);
+  const snapshot =
+    polled && Date.parse(polled.updatedAt) >= Date.parse(initial.updatedAt)
+      ? polled
+      : initial;
 
   useEffect(() => {
     let stopped = false;
@@ -45,7 +55,7 @@ export function OrderStatusLive({
           setError("Could not refresh. Showing the last status.");
           return;
         }
-        setSnapshot(data.order);
+        setPolled(data.order);
         setCheckedAt(new Date().toISOString());
         setError("");
       } catch {
@@ -76,12 +86,26 @@ export function OrderStatusLive({
     };
   }, [initial.id]);
 
+  useEffect(() => {
+    if (!watchActions) return;
+    if (
+      snapshot.status === initial.status &&
+      snapshot.paymentStatus === initial.paymentStatus
+    ) {
+      refreshLock.current = false;
+      return;
+    }
+    if (ownerActionInProgress()) return;
+    if (refreshLock.current) return;
+    refreshLock.current = true;
+    router.refresh();
+  }, [watchActions, snapshot, initial.status, initial.paymentStatus, router]);
+
   const model = buildOrderTracker({
     status: snapshot.status,
     fulfillment: snapshot.fulfillmentType,
-    createdAt: snapshot.createdAt,
-    updatedAt: snapshot.updatedAt,
     rejectReason: snapshot.rejectReason,
+    events: snapshot.events,
   });
 
   const showPayNote =
@@ -135,20 +159,44 @@ export function OrderStatusLive({
 
         <div aria-live="polite" aria-atomic="true">
           <OrderTracker model={model} />
-          <div className="mt-4 space-y-1 text-sm">
-            {snapshot.status === "cancelled" ? null : snapshot.status === "pending" ? (
-              <p>The store has not accepted this order yet.</p>
-            ) : (
-              <p>The store accepted this order.</p>
-            )}
-            <p>
-              {snapshot.paymentStatus === "confirmed"
-                ? "Payment confirmed."
-                : "Payment not yet confirmed."}
-            </p>
-          </div>
+          {watchActions ? null : (
+            <div className="mt-4 space-y-1 text-sm">
+              {snapshot.status === "cancelled" ? null : snapshot.status === "pending" ? (
+                <p>The store has not accepted this order yet.</p>
+              ) : (
+                <p>The store accepted this order.</p>
+              )}
+              <p>
+                {snapshot.paymentStatus === "confirmed"
+                  ? "Payment confirmed."
+                  : "Payment not yet confirmed."}
+              </p>
+            </div>
+          )}
         </div>
       </section>
     </>
   );
+}
+
+function ownerActionInProgress(): boolean {
+  if (typeof document === "undefined") return false;
+  if (document.querySelector("[data-order-action-open]")) return true;
+  const active = document.activeElement;
+  if (
+    active instanceof HTMLElement &&
+    active.closest("[data-order-actions]") &&
+    (active.tagName === "INPUT" ||
+      active.tagName === "TEXTAREA" ||
+      active.tagName === "SELECT")
+  ) {
+    return true;
+  }
+  const fields = document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+    "[data-order-actions] input, [data-order-actions] textarea",
+  );
+  for (const field of fields) {
+    if (field.value.trim() !== "") return true;
+  }
+  return false;
 }

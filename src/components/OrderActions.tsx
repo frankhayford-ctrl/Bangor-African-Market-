@@ -88,6 +88,7 @@ export function PendingOrderActions({
       {rejecting ? (
         <form
           className="space-y-2"
+          data-order-action-open=""
           onSubmit={(event) => {
             event.preventDefault();
             void run("/api/store/orders/reject", { orderId, reason }).then(
@@ -174,7 +175,7 @@ export function PaymentDecision({
         )}
         {status === "pending" ? (
           undoArmed ? (
-            <div className="space-y-2">
+            <div className="space-y-2" data-order-action-open="">
               <p className="text-sm">
                 Undo payment confirmation? The order will show as not yet paid.
                 You can confirm it again afterward.

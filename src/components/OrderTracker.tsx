@@ -5,7 +5,7 @@ function stepTime(step: TrackerStep): string | null {
   if (!step.reachedAt) return null;
   const when = formatWhen(step.reachedAt);
   if (step.status === "pending") return `Placed ${when}`;
-  return `Updated ${when}`;
+  return when;
 }
 
 function stepClass(state: TrackerStep["state"]): string {
@@ -40,7 +40,7 @@ export function OrderTracker({ model }: { model: OrderTrackerModel }) {
             {model.cancelledDetail}
           </p>
           {model.cancelledAt ? (
-            <p className="mt-1 text-xs">Updated {formatWhen(model.cancelledAt)}</p>
+            <p className="mt-1 text-xs">{formatWhen(model.cancelledAt)}</p>
           ) : null}
         </div>
       ) : null}

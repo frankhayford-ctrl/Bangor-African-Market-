@@ -1,4 +1,5 @@
 import { sql, withTransaction } from "./db";
+import { recordStatusReached } from "./status-history";
 import type { Order, OrderItem, OrderStatus, Profile } from "./types";
 
 export async function notify(
@@ -160,6 +161,7 @@ export async function applyOrderStatus(
        where id = $1`,
       [orderId, status, reason],
     );
+    await recordStatusReached(run, orderId, status);
 
     // Units were taken off the shelf at checkout. Put them back once, on cancel.
     if (status === "cancelled" && isStockCommitted(previous.stock_committed)) {
@@ -229,6 +231,40 @@ export async function applyOrderStatus(
   }
 
   return { ok: true, order, changed: true };
+}
+
+/**
+ * A driver claims a delivery. If the order is Ready, it becomes Out for
+ * delivery in the same transaction as the history row. Claiming an order
+ * that is already out for delivery only assigns the driver.
+ */
+export async function claimDelivery(
+  orderId: number,
+  driverId: string,
+): Promise<boolean> {
+  return withTransaction(async (run) => {
+    const locked = await run<{ status: OrderStatus }>(
+      "select status from orders where id = $1 for update",
+      [orderId],
+    );
+    const previous = locked[0];
+    if (!previous) return false;
+    const next: OrderStatus =
+      previous.status === "ready" ? "out_for_delivery" : previous.status;
+    await run(
+      `update orders
+       set driver_id = $2,
+           status = $3,
+           updated_at = now()
+       where id = $1`,
+      [orderId, driverId, next],
+    );
+    if (previous.status === "ready" && next === "out_for_delivery") {
+      await recordStatusReached(run, orderId, "out_for_delivery");
+      return true;
+    }
+    return false;
+  });
 }
 
 export async function setOrderStatus(

@@ -3,6 +3,8 @@ import { describe, test } from "node:test";
 import { statusLabel } from "./format";
 import {
   buildOrderTracker,
+  CANCELLED_AFTER_ACCEPT,
+  CANCELLED_WITHOUT_ACCEPT,
   fulfillmentSteps,
   isOrderProgressSnapshot,
   orderProgressSnapshot,
@@ -49,12 +51,7 @@ describe("order tracker", () => {
     const path = fulfillment === "pickup" ? PICKUP : DELIVERY;
     for (const [index, status] of path.entries()) {
       test(`${fulfillment} highlights ${status} and leaves the other branch out`, () => {
-        const model = buildOrderTracker({
-          status,
-          fulfillment,
-          createdAt: CREATED,
-          updatedAt: UPDATED,
-        });
+        const model = buildOrderTracker({ status, fulfillment });
 
         assert.equal(model.cancelled, false);
         assert.equal(model.cancelledDetail, null);
@@ -90,92 +87,111 @@ describe("order tracker", () => {
     }
   }
 
-  test("pending shows when the order was placed, not the later write", () => {
-    const model = buildOrderTracker({
-      status: "pending",
-      fulfillment: "pickup",
-      createdAt: CREATED,
-      updatedAt: UPDATED,
-    });
-    assert.equal(model.steps[0]?.state, "current");
-    assert.equal(model.steps[0]?.reachedAt, CREATED);
-    assert.ok(model.steps.slice(1).every((step) => step.reachedAt === null));
-  });
-
-  test("only Pending and the current step carry a time", () => {
+  test("each recorded step shows its own time, and a missing step stays blank", () => {
+    const accepted = "2026-12-04T15:10:00.000Z";
+    const ready = "2026-12-04T15:40:00.000Z";
     const model = buildOrderTracker({
       status: "ready",
       fulfillment: "delivery",
-      createdAt: CREATED,
-      updatedAt: UPDATED,
+      events: { pending: CREATED, accepted, ready },
     });
     assert.equal(model.steps[0]?.reachedAt, CREATED);
     assert.equal(model.steps[1]?.state, "complete");
-    assert.equal(model.steps[1]?.reachedAt, null);
+    assert.equal(model.steps[1]?.reachedAt, accepted);
     assert.equal(model.steps[2]?.state, "current");
-    assert.equal(model.steps[2]?.reachedAt, UPDATED);
+    assert.equal(model.steps[2]?.reachedAt, ready);
     assert.ok(model.steps.slice(3).every((step) => step.reachedAt === null));
+  });
+
+  test("an older order keeps later steps done without inventing a time", () => {
+    const model = buildOrderTracker({
+      status: "delivered",
+      fulfillment: "delivery",
+      events: { pending: CREATED },
+    });
+    assert.equal(model.steps[0]?.reachedAt, CREATED);
+    assert.equal(model.steps[0]?.state, "complete");
+    assert.equal(model.steps.find((step) => step.status === "delivered")?.state, "current");
+    assert.equal(model.steps.find((step) => step.status === "delivered")?.reachedAt, null);
+    assert.equal(model.steps.find((step) => step.status === "accepted")?.state, "complete");
+    assert.equal(model.steps.find((step) => step.status === "accepted")?.reachedAt, null);
   });
 
   test("a status from the other branch does not light a step", () => {
     const model = buildOrderTracker({
       status: "picked_up",
       fulfillment: "delivery",
-      createdAt: CREATED,
-      updatedAt: UPDATED,
     });
     assert.equal(model.cancelled, false);
     assert.ok(model.steps.every((step) => step.state === "upcoming"));
     assert.ok(model.steps.every((step) => step.reachedAt === null));
   });
 
-  test("cancelled stops the pickup path and keeps the reason", () => {
+  test("cancelled keeps a saved reason and the steps that were reached", () => {
     const model = buildOrderTracker({
       status: "cancelled",
       fulfillment: "pickup",
-      createdAt: CREATED,
-      updatedAt: UPDATED,
       rejectReason: "  Out of stock  ",
+      events: { pending: CREATED, accepted: UPDATED, cancelled: UPDATED },
     });
     assert.equal(model.cancelled, true);
     assert.equal(model.cancelledDetail, "Out of stock");
     assert.equal(model.cancelledAt, UPDATED);
-    assert.deepEqual(
-      model.steps.map((step) => step.status),
-      PICKUP,
-    );
-    assert.ok(model.steps.every((step) => step.state === "upcoming"));
-    assert.ok(model.steps.every((step) => step.reachedAt === null));
+    assert.equal(model.steps[0]?.state, "complete");
+    assert.equal(model.steps[0]?.reachedAt, CREATED);
+    assert.equal(model.steps[1]?.state, "complete");
+    assert.equal(model.steps[1]?.reachedAt, UPDATED);
+    assert.ok(model.steps.slice(2).every((step) => step.state === "upcoming"));
     assert.equal(
       model.steps.some((step) => step.status === "out_for_delivery"),
       false,
     );
   });
 
-  test("cancelled delivery without a reason uses the fallback", () => {
+  test("a reject from pending with no reason says the store did not accept it", () => {
     for (const reason of ["", "   ", null, undefined]) {
       const model = buildOrderTracker({
         status: "cancelled",
         fulfillment: "delivery",
-        createdAt: CREATED,
-        updatedAt: UPDATED,
         rejectReason: reason,
+        events: { pending: CREATED, cancelled: UPDATED },
       });
-      assert.equal(model.cancelledDetail, "The store did not accept this order.");
+      assert.equal(model.cancelledDetail, CANCELLED_WITHOUT_ACCEPT);
       assert.deepEqual(
         model.steps.map((step) => step.status),
         DELIVERY,
       );
-      assert.ok(model.steps.every((step) => step.state === "upcoming"));
+      assert.equal(model.steps[0]?.state, "complete");
+      assert.ok(model.steps.slice(1).every((step) => step.state === "upcoming"));
     }
+  });
+
+  test("a cancel after accept with no reason says the store cancelled it", () => {
+    const model = buildOrderTracker({
+      status: "cancelled",
+      fulfillment: "pickup",
+      rejectReason: "  ",
+      events: { pending: CREATED, accepted: UPDATED, cancelled: UPDATED },
+    });
+    assert.equal(model.cancelledDetail, CANCELLED_AFTER_ACCEPT);
+    assert.equal(model.steps.find((step) => step.status === "accepted")?.state, "complete");
+  });
+
+  test("a saved reason wins over both cancel sentences", () => {
+    const model = buildOrderTracker({
+      status: "cancelled",
+      fulfillment: "delivery",
+      rejectReason: "Item unavailable",
+      events: { pending: CREATED, accepted: UPDATED, cancelled: UPDATED },
+    });
+    assert.equal(model.cancelledDetail, "Item unavailable");
   });
 
   test("blank times are left off", () => {
     const model = buildOrderTracker({
       status: "accepted",
       fulfillment: "pickup",
-      createdAt: "not-a-date",
-      updatedAt: "",
+      events: { pending: "not-a-date", accepted: "" },
     });
     assert.equal(model.steps[0]?.reachedAt, null);
     assert.equal(model.steps[1]?.reachedAt, null);
@@ -183,15 +199,18 @@ describe("order tracker", () => {
   });
 
   test("a saved order becomes the same tracker the pages render", () => {
-    const model = trackerForOrder({
-      id: "7",
-      status: "out_for_delivery",
-      fulfillment_type: "delivery",
-      payment_status: "confirmed",
-      reject_reason: "",
-      created_at: new Date(CREATED),
-      updated_at: UPDATED,
-    });
+    const model = trackerForOrder(
+      {
+        id: "7",
+        status: "out_for_delivery",
+        fulfillment_type: "delivery",
+        payment_status: "confirmed",
+        reject_reason: "",
+        created_at: new Date(CREATED),
+        updated_at: UPDATED,
+      },
+      { pending: CREATED, out_for_delivery: UPDATED },
+    );
     assert.equal(model.steps.find((step) => step.state === "current")?.status, "out_for_delivery");
     assert.equal(model.steps[0]?.reachedAt, CREATED);
     assert.equal(
@@ -201,22 +220,27 @@ describe("order tracker", () => {
   });
 
   test("progress snapshots stay plain data the poll can trust", () => {
-    const snapshot = orderProgressSnapshot({
-      id: "12",
-      status: "cancelled",
-      fulfillment_type: "pickup",
-      payment_status: "unpaid",
-      reject_reason: "  Item unavailable  ",
-      created_at: new Date(CREATED),
-      updated_at: UPDATED,
-    });
+    const snapshot = orderProgressSnapshot(
+      {
+        id: "12",
+        status: "cancelled",
+        fulfillment_type: "pickup",
+        payment_status: "unpaid",
+        reject_reason: "  Item unavailable  ",
+        created_at: new Date(CREATED),
+        updated_at: UPDATED,
+      },
+      { pending: CREATED, cancelled: "not-a-date" },
+    );
     assert.equal(snapshot.id, 12);
     assert.equal(snapshot.rejectReason, "Item unavailable");
     assert.equal(snapshot.createdAt, CREATED);
     assert.equal(snapshot.updatedAt, UPDATED);
+    assert.deepEqual(snapshot.events, { pending: CREATED });
     assert.equal(isOrderProgressSnapshot(snapshot), true);
     assert.equal(isOrderProgressSnapshot({ ...snapshot, status: "void" }), false);
     assert.equal(isOrderProgressSnapshot({ ...snapshot, id: 1.5 }), false);
+    assert.equal(isOrderProgressSnapshot({ ...snapshot, events: { nope: CREATED } }), false);
     assert.equal(isOrderProgressSnapshot(null), false);
   });
 });
