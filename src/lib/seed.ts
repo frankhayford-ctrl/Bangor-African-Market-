@@ -80,6 +80,7 @@ const PRODUCTS = [
     price_cents: 449,
     category: "Snacks",
     image_tone: "snack",
+    stock: 0,
   },
   {
     name: "Ground Crayfish",
@@ -116,15 +117,17 @@ export async function seedIfEmpty(run: QueryFn): Promise<void> {
   );
 
   for (const product of PRODUCTS) {
+    const stock = "stock" in product ? product.stock : 40;
     await run(
       `insert into products (name, description, price_cents, category, image_tone, active, stock)
-       values ($1, $2, $3, $4, $5, true, 40)`,
+       values ($1, $2, $3, $4, $5, true, $6)`,
       [
         product.name,
         product.description,
         product.price_cents,
         product.category,
         product.image_tone,
+        stock,
       ],
     );
   }

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AddToCartButton } from "@/components/AddToCartButton";
+import { AddToCartButton, OutOfStockLabel } from "@/components/AddToCartButton";
 import { ProductArt } from "@/components/ProductArt";
 import { getCurrentProfile } from "@/lib/auth";
 import { money } from "@/lib/format";
@@ -49,8 +49,19 @@ export default async function ProductPage({
         <p className="font-display text-3xl text-[var(--ink)]">
           {money(product.price_cents)}
         </p>
-        {profile ? (
-          <AddToCartButton productId={product.id} className="w-full sm:w-auto" />
+        {product.stock <= 0 ? (
+          <div className="space-y-3">
+            <OutOfStockLabel />
+            <button type="button" disabled className="btn-primary w-full sm:w-auto">
+              Out of stock
+            </button>
+          </div>
+        ) : profile ? (
+          <AddToCartButton
+            productId={product.id}
+            available={product.stock}
+            className="w-full sm:w-auto"
+          />
         ) : (
           <p className="text-sm text-[var(--muted)]">Sign in to add this to your cart.</p>
         )}

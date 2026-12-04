@@ -99,6 +99,29 @@ export default async function OrderDetailPage({
         </div>
       ) : null}
 
+      <section className="panel space-y-2" aria-label="Store decision">
+        <h2 className="font-display text-2xl text-[var(--brand)]">Store decision</h2>
+        {order.status === "cancelled" ? (
+          <>
+            <p className="font-semibold text-rose-950">Rejected / Cancelled</p>
+            <p className="break-words text-sm">
+              {order.reject_reason
+                ? order.reject_reason
+                : "The store did not accept this order."}
+            </p>
+          </>
+        ) : order.status === "pending" ? (
+          <p className="text-sm">The store has not accepted this order yet.</p>
+        ) : (
+          <p className="text-sm">The store accepted this order.</p>
+        )}
+        <p className="text-sm">
+          {order.payment_status === "confirmed"
+            ? "Payment confirmed."
+            : "Payment not yet confirmed."}
+        </p>
+      </section>
+
       <div className="panel">
         <h2 className="font-display text-2xl text-[var(--brand)]">Status</h2>
         <ol className="mt-4 grid gap-2 sm:grid-cols-5">

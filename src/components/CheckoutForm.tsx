@@ -12,6 +12,7 @@ export function CheckoutForm({
   defaultName,
   defaultEmail,
   defaultPhone,
+  stockIssues,
 }: {
   subtotalCents: number;
   deliveryFeeCents: number;
@@ -20,6 +21,7 @@ export function CheckoutForm({
   defaultName: string;
   defaultEmail: string;
   defaultPhone: string;
+  stockIssues: string[];
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -158,10 +160,21 @@ export function CheckoutForm({
               {money(total)}
             </p>
           </div>
-          <button type="submit" disabled={pending} className="btn-primary">
+          <button
+            type="submit"
+            disabled={pending || stockIssues.length > 0}
+            className="btn-primary"
+          >
             {pending ? "Placing…" : "Place order"}
           </button>
         </div>
+        {stockIssues.length > 0 ? (
+          <ul className="space-y-1 text-sm text-rose-700">
+            {stockIssues.map((issue) => (
+              <li key={issue}>{issue}</li>
+            ))}
+          </ul>
+        ) : null}
         {error ? <p className="text-sm text-rose-700">{error}</p> : null}
       </section>
     </form>

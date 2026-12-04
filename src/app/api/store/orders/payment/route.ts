@@ -1,5 +1,4 @@
-import { getOrder, notify } from "@/lib/orders";
-import { sql } from "@/lib/db";
+import { confirmManualPayment, undoPaymentConfirmation } from "@/lib/decisions";
 import { jsonOk, requireRole } from "../../../_helpers";
 
 export async function POST(request: Request) {
@@ -7,26 +6,20 @@ export async function POST(request: Request) {
   if (auth instanceof Response) return auth;
 
   const body = (await request.json().catch(() => null)) as
-    | { orderId?: number }
+    | { orderId?: unknown; action?: unknown; amount?: unknown }
     | null;
   const orderId = Number(body?.orderId);
-  if (!Number.isFinite(orderId)) {
-    return Response.json({ error: "Invalid order" }, { status: 400 });
+  const action = body?.action ?? "confirm";
+  if (action !== "confirm" && action !== "undo") {
+    return Response.json({ error: "Invalid request" }, { status: 400 });
   }
 
-  const order = await getOrder(orderId);
-  if (!order) return Response.json({ error: "Order not found" }, { status: 404 });
-
-  await sql(
-    "update orders set payment_status = 'confirmed', updated_at = now() where id = $1",
-    [orderId],
-  );
-  await notify(
-    order.shopper_id,
-    `Order #${orderId}`,
-    "Payment confirmed. The store is preparing your order.",
-    `/orders/${orderId}`,
-  );
-
-  return jsonOk({ ok: true });
+  const result =
+    action === "undo"
+      ? await undoPaymentConfirmation(auth.profile, orderId)
+      : await confirmManualPayment(auth.profile, orderId, body?.amount);
+  if (!result.ok) {
+    return Response.json({ error: result.error }, { status: result.status });
+  }
+  return jsonOk({ ok: true, already: result.already });
 }

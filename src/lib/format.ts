@@ -37,7 +37,7 @@ export function statusLabel(status: OrderStatus): string {
     case "picked_up":
       return "Picked up";
     case "cancelled":
-      return "Cancelled";
+      return "Rejected / Cancelled";
   }
 }
 

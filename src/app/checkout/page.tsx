@@ -3,6 +3,7 @@ import { CheckoutForm } from "@/components/CheckoutForm";
 import { getCurrentProfile } from "@/lib/auth";
 import { money } from "@/lib/format";
 import { sql } from "@/lib/db";
+import { stockIssueForLine } from "@/lib/stock";
 import type { CartItem, Store } from "@/lib/types";
 
 export default async function CheckoutPage() {
@@ -17,7 +18,8 @@ export default async function CheckoutPage() {
   }
 
   const items = await sql<CartItem>(
-    `select c.*, p.name, p.price_cents, p.image_tone, p.image_url, p.category
+    `select c.*, p.name, p.price_cents, p.image_tone, p.image_url, p.category,
+            p.stock, p.active
      from cart_items c
      join products p on p.id = c.product_id
      where c.shopper_id = $1
@@ -30,6 +32,15 @@ export default async function CheckoutPage() {
     (sum, item) => sum + item.price_cents * item.quantity,
     0,
   );
+  const stockIssues = items.flatMap((item) => {
+    const issue = stockIssueForLine(
+      item.name,
+      item.quantity,
+      item.stock,
+      item.active,
+    );
+    return issue ? [issue] : [];
+  });
 
   if (items.length === 0) {
     return (
@@ -60,6 +71,7 @@ export default async function CheckoutPage() {
           defaultName={profile.name}
           defaultEmail={profile.email}
           defaultPhone={profile.phone}
+          stockIssues={stockIssues}
         />
       </div>
       <aside className="panel h-fit space-y-4">
@@ -69,6 +81,15 @@ export default async function CheckoutPage() {
             <li key={item.id} className="flex items-start justify-between gap-3 text-sm">
               <span>
                 {item.quantity}× {item.name}
+                {item.stock <= 0 || !item.active ? (
+                  <span className="mt-1 block text-xs font-semibold text-[var(--accent-deep)]">
+                    Out of stock
+                  </span>
+                ) : item.quantity > item.stock ? (
+                  <span className="mt-1 block text-xs font-semibold text-[var(--accent-deep)]">
+                    Only {item.stock} available
+                  </span>
+                ) : null}
               </span>
               <span className="font-medium">
                 {money(item.price_cents * item.quantity)}

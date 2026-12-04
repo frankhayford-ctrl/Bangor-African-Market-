@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ProductArt } from "@/components/ProductArt";
-import { AddToCartButton } from "@/components/AddToCartButton";
+import { AddToCartButton, OutOfStockLabel } from "@/components/AddToCartButton";
 import { getCurrentProfile } from "@/lib/auth";
 import { money } from "@/lib/format";
 import { sql } from "@/lib/db";
@@ -126,13 +126,25 @@ export default async function HomePage() {
                             <p className="mt-1 line-clamp-2 text-sm text-[var(--muted)]">
                               {product.description}
                             </p>
+                            {product.stock <= 0 ? (
+                              <div className="mt-2">
+                                <OutOfStockLabel />
+                              </div>
+                            ) : null}
                           </div>
                           <p className="shrink-0 text-sm font-semibold text-[var(--ink)]">
                             {money(product.price_cents)}
                           </p>
                         </div>
-                        {profile ? (
-                          <AddToCartButton productId={product.id} />
+                        {product.stock <= 0 ? (
+                          <button type="button" disabled className="btn-primary">
+                            Out of stock
+                          </button>
+                        ) : profile ? (
+                          <AddToCartButton
+                            productId={product.id}
+                            available={product.stock}
+                          />
                         ) : (
                           <p className="text-xs text-[var(--muted)]">
                             Sign in to add items.

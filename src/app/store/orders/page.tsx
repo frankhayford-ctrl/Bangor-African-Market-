@@ -22,13 +22,18 @@ export default async function StoreOrdersPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link href="/store" className="text-sm text-[var(--muted)] hover:text-[var(--brand)]">
-          ← Dashboard
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <Link href="/store" className="text-sm text-[var(--muted)] hover:text-[var(--brand)]">
+            ← Dashboard
+          </Link>
+          <h1 className="mt-2 font-display text-4xl text-[var(--brand)]">
+            All orders
+          </h1>
+        </div>
+        <Link href="/store/incoming" className="btn-secondary">
+          Incoming queue
         </Link>
-        <h1 className="mt-2 font-display text-4xl text-[var(--brand)]">
-          All orders
-        </h1>
       </div>
       <div className="space-y-3">
         {orders.map((order) => (
