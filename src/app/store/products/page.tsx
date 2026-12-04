@@ -31,9 +31,14 @@ export default async function StoreProductsPage() {
             Products
           </h1>
         </div>
-        <Link href="/store/products/new" className="btn-primary">
-          Add product
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/store/inventory" className="btn-secondary">
+            Adjust stock
+          </Link>
+          <Link href="/store/products/new" className="btn-primary">
+            Add product
+          </Link>
+        </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

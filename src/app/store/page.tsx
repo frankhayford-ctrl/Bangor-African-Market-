@@ -45,6 +45,9 @@ export default async function StoreDashboardPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link href="/store/inventory" className="btn-secondary">
+            Inventory
+          </Link>
           <Link href="/store/products" className="btn-secondary">
             Products
           </Link>

@@ -59,4 +59,45 @@ export function isSampleDataMode(): boolean {
   return databaseUrl === "";
 }
 
+async function ensureReady(): Promise<void> {
+  if (g.__bamSeeded) return;
+  await sql("select 1 as ok");
+}
+
+export async function withTransaction<T>(fn: (run: QueryFn) => Promise<T>): Promise<T> {
+  await ensureReady();
+  if (databaseUrl !== "") {
+    g.__bamPool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 });
+    const client = await g.__bamPool.connect();
+    try {
+      await client.query("begin");
+      const run = (async (text: string, params: unknown[] = []) =>
+        (await client.query(text, params)).rows) as QueryFn;
+      const result = await fn(run);
+      await client.query("commit");
+      return result;
+    } catch (error) {
+      try {
+        await client.query("rollback");
+      } catch {
+        // The original error is the one the caller needs.
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  const local = g.__bamLocal;
+  if (!local) {
+    throw new Error("Local database is not ready");
+  }
+  const db = await local;
+  return db.transaction(async (tx) => {
+    const run = (async (text: string, params: unknown[] = []) =>
+      (await tx.query(text, params)).rows) as QueryFn;
+    return fn(run);
+  });
+}
+
 export type { QueryFn };

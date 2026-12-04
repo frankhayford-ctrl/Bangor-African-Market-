@@ -70,7 +70,9 @@ export function ProductForm({ product }: { product?: Product }) {
         <input
           name="stock"
           type="number"
+          inputMode="numeric"
           min="0"
+          step="1"
           defaultValue={product?.stock ?? 20}
         />
       </label>

@@ -4,6 +4,7 @@ import { ProductArt } from "@/components/ProductArt";
 import { getCurrentProfile } from "@/lib/auth";
 import { money } from "@/lib/format";
 import { sql } from "@/lib/db";
+import { stockIssueForLine } from "@/lib/stock";
 import type { CartItem } from "@/lib/types";
 
 export default async function CartPage() {
@@ -18,7 +19,8 @@ export default async function CartPage() {
   }
 
   const items = await sql<CartItem>(
-    `select c.*, p.name, p.price_cents, p.image_tone, p.image_url, p.category
+    `select c.*, p.name, p.price_cents, p.image_tone, p.image_url, p.category,
+            p.stock, p.active
      from cart_items c
      join products p on p.id = c.product_id
      where c.shopper_id = $1
@@ -29,6 +31,15 @@ export default async function CartPage() {
     (sum, item) => sum + item.price_cents * item.quantity,
     0,
   );
+  const stockIssues = items.flatMap((item) => {
+    const issue = stockIssueForLine(
+      item.name,
+      item.quantity,
+      item.stock,
+      item.active,
+    );
+    return issue ? [issue] : [];
+  });
 
   return (
     <div className="space-y-6">
@@ -72,6 +83,7 @@ export default async function CartPage() {
                     <CartQtyControls
                       productId={item.product_id}
                       quantity={item.quantity}
+                      stock={item.active ? item.stock : 0}
                     />
                     <p className="font-semibold">
                       {money(item.price_cents * item.quantity)}
@@ -91,9 +103,22 @@ export default async function CartPage() {
             <p className="text-sm text-[var(--muted)]">
               Delivery fee is calculated at checkout if you choose delivery.
             </p>
-            <Link href="/checkout" className="btn-primary w-full">
-              Checkout
-            </Link>
+            {stockIssues.length > 0 ? (
+              <div className="space-y-3">
+                <ul className="space-y-1 text-sm text-rose-700">
+                  {stockIssues.map((issue) => (
+                    <li key={issue}>{issue}</li>
+                  ))}
+                </ul>
+                <button type="button" disabled className="btn-primary w-full">
+                  Checkout
+                </button>
+              </div>
+            ) : (
+              <Link href="/checkout" className="btn-primary w-full">
+                Checkout
+              </Link>
+            )}
           </aside>
         </div>
       )}

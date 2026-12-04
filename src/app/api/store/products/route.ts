@@ -1,5 +1,18 @@
 import { sql } from "@/lib/db";
+import { MAX_STOCK, parseWholeUnits } from "@/lib/stock";
 import { jsonOk, requireRole } from "../../_helpers";
+
+function readStock(value: unknown, fallback: number): number | Response {
+  if (value == null) return fallback;
+  const stock = parseWholeUnits(value);
+  if (stock == null || stock > MAX_STOCK) {
+    return Response.json(
+      { error: "Stock must be a whole number, zero or more" },
+      { status: 400 },
+    );
+  }
+  return stock;
+}
 
 export async function POST(request: Request) {
   const auth = await requireRole(request, ["store_owner", "admin"]);
@@ -22,9 +35,10 @@ export async function POST(request: Request) {
   const imageUrl = (body?.imageUrl || "").trim();
   const imageTone = (body?.imageTone || "palm").trim();
   const priceCents = Math.round(Number(body?.price) * 100);
-  const stock = Number(body?.stock ?? 20);
+  const stock = readStock(body?.stock, 20);
   const active = body?.active !== false;
 
+  if (stock instanceof Response) return stock;
   if (!name || !Number.isFinite(priceCents) || priceCents < 0) {
     return Response.json({ error: "Name and valid price are required" }, { status: 400 });
   }
@@ -67,9 +81,10 @@ export async function PATCH(request: Request) {
   const imageUrl = (body?.imageUrl || "").trim();
   const imageTone = (body?.imageTone || "palm").trim();
   const priceCents = Math.round(Number(body?.price) * 100);
-  const stock = Number(body?.stock ?? 20);
+  const stock = readStock(body?.stock, 20);
   const active = body?.active !== false;
 
+  if (stock instanceof Response) return stock;
   if (!name || !Number.isFinite(priceCents) || priceCents < 0) {
     return Response.json({ error: "Name and valid price are required" }, { status: 400 });
   }

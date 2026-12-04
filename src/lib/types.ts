@@ -60,6 +60,8 @@ export type CartItem = {
   image_tone: string;
   image_url: string;
   category: string;
+  stock: number;
+  active: boolean;
 };
 
 export type Order = {

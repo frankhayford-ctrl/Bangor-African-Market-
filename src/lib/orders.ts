@@ -1,4 +1,4 @@
-import { sql } from "./db";
+import { sql, withTransaction } from "./db";
 import type { Order, OrderItem, OrderStatus, Profile } from "./types";
 
 export async function notify(
@@ -47,6 +47,10 @@ export async function getOrderItems(orderId: number): Promise<OrderItem[]> {
   );
 }
 
+function isStockCommitted(value: unknown): boolean {
+  return value === true || value === "t" || value === "true" || value === 1;
+}
+
 const NEXT: Partial<Record<OrderStatus, OrderStatus[]>> = {
   pending: ["accepted", "cancelled"],
   accepted: ["ready", "cancelled"],
@@ -72,10 +76,47 @@ export async function setOrderStatus(
   status: OrderStatus,
   actor: Profile,
 ): Promise<Order | null> {
-  await sql(
-    "update orders set status = $2, updated_at = now() where id = $1",
-    [orderId, status],
-  );
+  const found = await withTransaction(async (run) => {
+    const rows = await run<Order & { stock_committed: boolean }>(
+      "select * from orders where id = $1 for update",
+      [orderId],
+    );
+    const previous = rows[0];
+    if (!previous) return false;
+
+    await run(
+      "update orders set status = $2, updated_at = now() where id = $1",
+      [orderId, status],
+    );
+
+    // Units were taken off the shelf at checkout. Put them back once, on cancel.
+    if (
+      status === "cancelled" &&
+      previous.status !== "cancelled" &&
+      isStockCommitted(previous.stock_committed)
+    ) {
+      const items = await run<{ product_id: number | null; quantity: number }>(
+        "select product_id, quantity from order_items where order_id = $1",
+        [orderId],
+      );
+      for (const item of items) {
+        if (item.product_id == null) continue;
+        await run(
+          `update products
+           set stock = stock + $2, updated_at = now()
+           where id = $1`,
+          [item.product_id, item.quantity],
+        );
+      }
+      await run(
+        "update orders set stock_committed = false, updated_at = now() where id = $1",
+        [orderId],
+      );
+    }
+    return true;
+  });
+  if (!found) return null;
+
   const order = await getOrder(orderId);
   if (!order) return null;
 
