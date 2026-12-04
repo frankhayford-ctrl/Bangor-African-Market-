@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  ConfirmPaymentButton,
   OrderActions,
+  PaymentDecision,
+  PendingOrderActions,
 } from "@/components/OrderActions";
 import { PaymentPill, StatusPill } from "@/components/StatusPill";
 import { canAccessStore, getCurrentProfile } from "@/lib/auth";
@@ -30,7 +31,11 @@ export default async function StoreOrderDetailPage({
   const order = await getOrder(orderId);
   if (!order) notFound();
   const items = await getOrderItems(orderId);
-  const next = allowedNextStatuses(order.status, order.fulfillment_type);
+  const next = allowedNextStatuses(order.status, order.fulfillment_type).filter(
+    (status) =>
+      order.status !== "pending" ||
+      (status !== "accepted" && status !== "cancelled"),
+  );
 
   return (
     <div className="space-y-6">
@@ -60,15 +65,37 @@ export default async function StoreOrderDetailPage({
 
       <div className="panel space-y-4">
         <h2 className="font-display text-2xl text-[var(--brand)]">Actions</h2>
-        {order.payment_status === "unpaid" ? (
-          <ConfirmPaymentButton orderId={order.id} />
-        ) : (
-          <p className="text-sm text-emerald-800">Payment confirmed.</p>
-        )}
+        {order.status === "cancelled" ? (
+          <p className="text-sm text-rose-950">
+            Rejected / Cancelled
+            {order.reject_reason ? ` — ${order.reject_reason}` : "."}
+          </p>
+        ) : null}
+        <PaymentDecision
+          orderId={order.id}
+          status={order.status}
+          paymentStatus={order.payment_status}
+          amountCents={
+            order.payment_amount_cents == null
+              ? null
+              : Number(order.payment_amount_cents)
+          }
+          confirmedByName={order.payment_confirmed_by_name ?? null}
+          confirmedAt={order.payment_confirmed_at}
+        />
+        {order.status === "pending" ? (
+          <PendingOrderActions
+            orderId={order.id}
+            paymentStatus={order.payment_status}
+          />
+        ) : null}
         <OrderActions
           orderId={order.id}
           endpoint="/api/store/orders/status"
-          actions={next.map((status) => ({ status }))}
+          actions={next.map((status) => ({
+            status,
+            label: status === "cancelled" ? "Cancel order" : undefined,
+          }))}
         />
         {order.fulfillment_type === "delivery" ? (
           <p className="text-sm text-[var(--muted)]">

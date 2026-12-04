@@ -80,6 +80,11 @@ export type Order = {
   delivery_notes: string;
   driver_id: string | null;
   driver_name?: string | null;
+  reject_reason: string;
+  payment_amount_cents: number | null;
+  payment_confirmed_by: string | null;
+  payment_confirmed_at: string | null;
+  payment_confirmed_by_name?: string | null;
   created_at: string;
   updated_at: string;
 };

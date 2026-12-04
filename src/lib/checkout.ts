@@ -25,7 +25,7 @@ export type PlaceOrderInput = {
 /**
  * Stock is reserved when the order is placed, not when the owner accepts it.
  * A pending order still holds the jars so two shoppers cannot buy the last one.
- * Cancelling the order puts the units back (see setOrderStatus).
+ * Cancelling or rejecting the order puts the units back once (see setOrderStatus).
  */
 export async function placeOrder(
   input: PlaceOrderInput,

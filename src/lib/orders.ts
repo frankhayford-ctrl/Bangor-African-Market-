@@ -29,15 +29,47 @@ export async function notifyRole(
   }
 }
 
+function textField(value: unknown): string {
+  return value == null ? "" : String(value);
+}
+
+function centsField(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return null;
+  return parsed;
+}
+
+function isoField(value: unknown): string | null {
+  if (value == null || value === "") return null;
+  const parsed = value instanceof Date ? value : new Date(String(value));
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toISOString();
+}
+
 export async function getOrder(id: number): Promise<Order | null> {
   const rows = await sql<Order>(
-    `select o.*, d.name as driver_name
+    `select o.*, d.name as driver_name, c.name as payment_confirmed_by_name
      from orders o
      left join profiles d on d.id = o.driver_id
+     left join profiles c on c.id = o.payment_confirmed_by
      where o.id = $1`,
     [id],
   );
-  return rows[0] ?? null;
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    ...row,
+    reject_reason: textField(row.reject_reason),
+    payment_amount_cents: centsField(row.payment_amount_cents),
+    payment_confirmed_by: row.payment_confirmed_by
+      ? String(row.payment_confirmed_by)
+      : null,
+    payment_confirmed_at: isoField(row.payment_confirmed_at),
+    payment_confirmed_by_name: row.payment_confirmed_by_name
+      ? String(row.payment_confirmed_by_name)
+      : null,
+  };
 }
 
 export async function getOrderItems(orderId: number): Promise<OrderItem[]> {
@@ -71,30 +103,66 @@ export function allowedNextStatuses(
   return NEXT[current] ?? [];
 }
 
-export async function setOrderStatus(
+type LockedOrder = Order & { stock_committed: boolean };
+
+export type StatusApplyOptions = {
+  rejectReason?: string;
+  onlyFrom?: OrderStatus;
+  requireConfirmedPayment?: boolean;
+};
+
+export type StatusApplyResult =
+  | { ok: true; order: Order; changed: boolean }
+  | { ok: false; error: "not_found" }
+  | { ok: false; error: "wrong_status"; status: OrderStatus }
+  | { ok: false; error: "payment_required" };
+
+export async function applyOrderStatus(
   orderId: number,
   status: OrderStatus,
   actor: Profile,
-): Promise<Order | null> {
+  options: StatusApplyOptions = {},
+): Promise<StatusApplyResult> {
+  let changed = false;
+  const gate: { blocked: OrderStatus | "payment" | null } = { blocked: null };
+
   const found = await withTransaction(async (run) => {
-    const rows = await run<Order & { stock_committed: boolean }>(
+    const rows = await run<LockedOrder>(
       "select * from orders where id = $1 for update",
       [orderId],
     );
     const previous = rows[0];
     if (!previous) return false;
 
+    // A repeated click finds the row already in the requested state.
+    // Leave stock, the reason, and the shopper notification alone.
+    if (previous.status === status) return true;
+
+    if (options.onlyFrom && previous.status !== options.onlyFrom) {
+      gate.blocked = previous.status;
+      return true;
+    }
+
+    if (
+      options.requireConfirmedPayment &&
+      previous.payment_status !== "confirmed"
+    ) {
+      gate.blocked = "payment";
+      return true;
+    }
+
+    const reason = options.rejectReason ?? "";
     await run(
-      "update orders set status = $2, updated_at = now() where id = $1",
-      [orderId, status],
+      `update orders
+       set status = $2,
+           updated_at = now(),
+           reject_reason = case when $2 = 'cancelled' then $3 else reject_reason end
+       where id = $1`,
+      [orderId, status, reason],
     );
 
     // Units were taken off the shelf at checkout. Put them back once, on cancel.
-    if (
-      status === "cancelled" &&
-      previous.status !== "cancelled" &&
-      isStockCommitted(previous.stock_committed)
-    ) {
+    if (status === "cancelled" && isStockCommitted(previous.stock_committed)) {
       const items = await run<{ product_id: number | null; quantity: number }>(
         "select product_id, quantity from order_items where order_id = $1",
         [orderId],
@@ -113,12 +181,17 @@ export async function setOrderStatus(
         [orderId],
       );
     }
+    changed = true;
     return true;
   });
-  if (!found) return null;
+
+  if (!found) return { ok: false, error: "not_found" };
+  if (gate.blocked === "payment") return { ok: false, error: "payment_required" };
+  if (gate.blocked) return { ok: false, error: "wrong_status", status: gate.blocked };
 
   const order = await getOrder(orderId);
-  if (!order) return null;
+  if (!order) return { ok: false, error: "not_found" };
+  if (!changed) return { ok: true, order, changed: false };
 
   const href = `/orders/${order.id}`;
   const messages: Partial<Record<OrderStatus, string>> = {
@@ -128,7 +201,9 @@ export async function setOrderStatus(
     out_for_delivery: "Your order is out for delivery.",
     delivered: "Your order was delivered.",
     picked_up: "Your order was picked up. Enjoy!",
-    cancelled: "Your order was cancelled.",
+    cancelled: order.reject_reason
+      ? `The store rejected this order. ${order.reject_reason}`
+      : "Your order was cancelled.",
   };
   const body = messages[status];
   if (body) {
@@ -153,5 +228,16 @@ export async function setOrderStatus(
     );
   }
 
-  return order;
+  return { ok: true, order, changed: true };
+}
+
+export async function setOrderStatus(
+  orderId: number,
+  status: OrderStatus,
+  actor: Profile,
+  options?: { rejectReason?: string },
+): Promise<Order | null> {
+  const result = await applyOrderStatus(orderId, status, actor, options);
+  if (!result.ok) return null;
+  return result.order;
 }

@@ -3,11 +3,14 @@
 import Link from "next/link";
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
+import { PendingOrderActions } from "@/components/OrderActions";
 import { PaymentPill, StatusPill } from "@/components/StatusPill";
 import { formatWhen, money } from "@/lib/format";
 import type { IncomingOrder } from "@/lib/incoming";
@@ -18,6 +21,7 @@ const POLL_MS = 5000;
 type IncomingSnapshot = {
   orders: IncomingOrder[];
   error: string;
+  refresh: () => void;
 };
 
 const IncomingContext = createContext<IncomingSnapshot | null>(null);
@@ -31,6 +35,7 @@ export function IncomingProvider({
 }) {
   const [orders, setOrders] = useState(initialOrders);
   const [error, setError] = useState("");
+  const refreshRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     let stopped = false;
@@ -60,6 +65,10 @@ export function IncomingProvider({
       }
     }
 
+    refreshRef.current = () => {
+      void refresh();
+    };
+
     function arm() {
       timer = window.setTimeout(() => {
         if (document.visibilityState === "visible") void refresh();
@@ -80,8 +89,12 @@ export function IncomingProvider({
     };
   }, []);
 
+  const refresh = useCallback(() => {
+    refreshRef.current();
+  }, []);
+
   return (
-    <IncomingContext.Provider value={{ orders, error }}>
+    <IncomingContext.Provider value={{ orders, error, refresh }}>
       {children}
     </IncomingContext.Provider>
   );
@@ -149,42 +162,51 @@ export function IncomingList() {
 }
 
 function IncomingRow({ order }: { order: IncomingOrder }) {
+  const { refresh } = useIncoming();
   return (
-    <Link
-      href={`/store/orders/${order.id}`}
-      className="panel block space-y-3 transition hover:-translate-y-0.5"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs uppercase tracking-[0.16em] text-[var(--muted)]">
-            Order #{order.id}
-          </p>
-          <p className="break-words font-display text-2xl text-[var(--brand)]">
-            {order.shopper_name || "Shopper"}
-          </p>
+    <article className="panel space-y-3">
+      <Link href={`/store/orders/${order.id}`} className="block space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs uppercase tracking-[0.16em] text-[var(--muted)]">
+              Order #{order.id}
+            </p>
+            <p className="break-words font-display text-2xl text-[var(--brand)]">
+              {order.shopper_name || "Shopper"}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <StatusPill status={order.status} />
+            <PaymentPill status={order.payment_status} />
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <StatusPill status={order.status} />
-          <PaymentPill status={order.payment_status} />
+        <p className="break-words text-sm text-[var(--ink)]">{order.items_summary}</p>
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          <p>
+            <span className="text-[var(--muted)]">Total </span>
+            <span className="font-semibold">{money(order.total_cents)}</span>
+          </p>
+          <p>
+            <span className="text-[var(--muted)]">Fulfillment </span>
+            {fulfillmentLabel(order.fulfillment_type)}
+          </p>
+          <p>
+            <span className="text-[var(--muted)]">Placed </span>
+            {formatWhen(order.created_at)}
+          </p>
+          <p className="font-semibold text-[var(--brand)]">View order</p>
         </div>
-      </div>
-      <p className="break-words text-sm text-[var(--ink)]">{order.items_summary}</p>
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-        <p>
-          <span className="text-[var(--muted)]">Total </span>
-          <span className="font-semibold">{money(order.total_cents)}</span>
-        </p>
-        <p>
-          <span className="text-[var(--muted)]">Fulfillment </span>
-          {fulfillmentLabel(order.fulfillment_type)}
-        </p>
-        <p>
-          <span className="text-[var(--muted)]">Placed </span>
-          {formatWhen(order.created_at)}
-        </p>
-        <p className="font-semibold text-[var(--brand)]">View order</p>
-      </div>
-    </Link>
+      </Link>
+      {order.status === "pending" ? (
+        <div className="border-t border-[var(--line)] pt-3">
+          <PendingOrderActions
+            orderId={order.id}
+            paymentStatus={order.payment_status}
+            onDone={refresh}
+          />
+        </div>
+      ) : null}
+    </article>
   );
 }
 
