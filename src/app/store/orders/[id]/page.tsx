@@ -5,10 +5,12 @@ import {
   PaymentDecision,
   PendingOrderActions,
 } from "@/components/OrderActions";
+import { OrderTracker } from "@/components/OrderTracker";
 import { PaymentPill, StatusPill } from "@/components/StatusPill";
 import { canAccessStore, getCurrentProfile } from "@/lib/auth";
 import { formatWhen, money } from "@/lib/format";
 import { allowedNextStatuses, getOrder, getOrderItems } from "@/lib/orders";
+import { trackerForOrder } from "@/lib/tracker";
 
 export default async function StoreOrderDetailPage({
   params,
@@ -63,6 +65,13 @@ export default async function StoreOrderDetailPage({
         </div>
       </div>
 
+      <section className="panel">
+        <h2 className="font-display text-2xl text-[var(--brand)]">Status</h2>
+        <div className="mt-4">
+          <OrderTracker model={trackerForOrder(order)} />
+        </div>
+      </section>
+
       <div className="panel space-y-4">
         <h2 className="font-display text-2xl text-[var(--brand)]">Actions</h2>
         {order.status === "cancelled" ? (
@@ -97,7 +106,7 @@ export default async function StoreOrderDetailPage({
             label: status === "cancelled" ? "Cancel order" : undefined,
           }))}
         />
-        {order.fulfillment_type === "delivery" ? (
+        {order.fulfillment_type === "delivery" && order.status !== "cancelled" ? (
           <p className="text-sm text-[var(--muted)]">
             When the order is Ready, mark it Out for delivery after a driver is
             assigned — or let the driver claim it from the driver board.
