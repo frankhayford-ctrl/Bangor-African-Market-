@@ -1,8 +1,14 @@
 import Link from "next/link";
+import {
+  IncomingList,
+  IncomingProvider,
+  NeedsAttentionBanner,
+} from "@/components/IncomingQueue";
 import { PaymentPill, StatusPill } from "@/components/StatusPill";
 import { canAccessStore, getCurrentProfile } from "@/lib/auth";
 import { formatWhen, money } from "@/lib/format";
 import { sql } from "@/lib/db";
+import { listIncomingOrders } from "@/lib/incoming";
 import type { Order, Product } from "@/lib/types";
 
 export default async function StoreDashboardPage() {
@@ -19,6 +25,7 @@ export default async function StoreDashboardPage() {
     );
   }
 
+  const incoming = await listIncomingOrders();
   const orders = await sql<Order>(
     "select * from orders order by created_at desc limit 12",
   );
@@ -45,17 +52,44 @@ export default async function StoreDashboardPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link href="/store/incoming" className="btn-primary">
+            Incoming orders
+          </Link>
           <Link href="/store/inventory" className="btn-secondary">
             Inventory
           </Link>
           <Link href="/store/products" className="btn-secondary">
             Products
           </Link>
-          <Link href="/store/products/new" className="btn-primary">
+          <Link href="/store/products/new" className="btn-secondary">
             Add product
           </Link>
         </div>
       </div>
+
+      <IncomingProvider initialOrders={incoming}>
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="font-display text-2xl text-[var(--brand)]">
+                Incoming orders
+              </h2>
+              <p className="mt-1 max-w-2xl text-sm text-[var(--muted)]">
+                New pending orders, and orders whose Cash App or Zelle payment
+                is not confirmed yet. Oldest first.
+              </p>
+            </div>
+            <Link
+              href="/store/incoming"
+              className="text-sm text-[var(--brand)]"
+            >
+              Open queue
+            </Link>
+          </div>
+          <NeedsAttentionBanner />
+          <IncomingList />
+        </section>
+      </IncomingProvider>
 
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="panel">
