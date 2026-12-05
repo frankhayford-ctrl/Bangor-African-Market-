@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { OrderStatusLive } from "@/components/OrderStatusLive";
-import { getCurrentProfile, canAccessStore, canAccessAdmin } from "@/lib/auth";
+import { customerOrderAccess } from "@/lib/driver-access";
+import { getCurrentProfile } from "@/lib/auth";
 import { formatWhen, money } from "@/lib/format";
 import { getOrder, getOrderItems } from "@/lib/orders";
 import { getStatusReachedAt } from "@/lib/status-history";
@@ -34,10 +35,9 @@ export default async function OrderDetailPage({
   const order = await getOrder(orderId);
   if (!order) notFound();
 
-  const isOwner = order.shopper_id === profile.id;
-  const isStaff =
-    canAccessStore(profile.role) || canAccessAdmin(profile.role);
-  if (!isOwner && !isStaff && order.driver_id !== profile.id) {
+  const access = await customerOrderAccess(profile, order);
+  if (access === "hidden") notFound();
+  if (access === "deny") {
     return (
       <div className="panel">
         <h1 className="font-display text-3xl text-[var(--brand)]">Order</h1>

@@ -236,19 +236,21 @@ export async function applyOrderStatus(
 /**
  * A driver claims a delivery. If the order is Ready, it becomes Out for
  * delivery in the same transaction as the history row. Claiming an order
- * that is already out for delivery only assigns the driver.
+ * that is already out for delivery only assigns the driver. A job already
+ * assigned to someone else is left unchanged.
  */
 export async function claimDelivery(
   orderId: number,
   driverId: string,
 ): Promise<boolean> {
   return withTransaction(async (run) => {
-    const locked = await run<{ status: OrderStatus }>(
-      "select status from orders where id = $1 for update",
+    const locked = await run<{ status: OrderStatus; driver_id: string | null }>(
+      "select status, driver_id from orders where id = $1 for update",
       [orderId],
     );
     const previous = locked[0];
     if (!previous) return false;
+    if (previous.driver_id && previous.driver_id !== driverId) return false;
     const next: OrderStatus =
       previous.status === "ready" ? "out_for_delivery" : previous.status;
     await run(

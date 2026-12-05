@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AcceptJobButton } from "@/components/OrderActions";
 import { StatusPill } from "@/components/StatusPill";
 import { canAccessDriver, getCurrentProfile } from "@/lib/auth";
+import { isActiveDriver } from "@/lib/driver-access";
 import { formatWhen, money } from "@/lib/format";
 import { sql } from "@/lib/db";
 import type { Order } from "@/lib/types";
@@ -15,6 +16,17 @@ export default async function DriverPage() {
         <p className="mt-2 text-[var(--muted)]">
           Driver access required. Switch demo role to Driver, or ask admin to add
           you to the driver pool.
+        </p>
+      </div>
+    );
+  }
+  if (profile.role === "driver" && !(await isActiveDriver(profile.id))) {
+    return (
+      <div className="panel">
+        <h1 className="font-display text-3xl text-[var(--brand)]">Driver</h1>
+        <p className="mt-2 text-[var(--muted)]">
+          This driver account is deactivated. An admin can turn it back on from
+          the driver pool.
         </p>
       </div>
     );

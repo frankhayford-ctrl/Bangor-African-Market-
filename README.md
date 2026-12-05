@@ -26,8 +26,20 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Local runs simulate a signe
 |------|----------------|
 | Shopper | Browse, cart, checkout, track orders |
 | Store owner | Products, order fulfillment, confirm payment, sales snapshot |
-| Driver | Accept delivery jobs, mark out for delivery / delivered |
+| Driver | Accept delivery jobs assigned to them, or open unassigned jobs, and mark out for delivery / delivered. A deactivated driver cannot open jobs or update them. |
 | Admin | Overview, driver pool, role assignment, all orders |
+
+## Admin access
+
+Nobody becomes an admin just by being the first person to sign in. Set `ADMIN_EMAILS` to a comma-separated list of operator emails. When someone whose email matches signs in, they receive the admin role. Matching ignores case and spaces around each address. Everyone else stays a shopper until an admin assigns a role. Accounts that are already admin stay admin even when their email is not on the list.
+
+Listed emails are set to admin on each sign-in, so that role sticks. On a fresh production database, set the variable before the operator signs in — until then they are a shopper. After you add their email, they become admin the next time they sign in.
+
+Local sample data still uses the **Demo role** control. That switch will not stick for an email that is listed in `ADMIN_EMAILS`, because the next page load promotes them again.
+
+```bash
+ADMIN_EMAILS="owner@example.com, backup@example.com"
+```
 
 ## Order flow
 
