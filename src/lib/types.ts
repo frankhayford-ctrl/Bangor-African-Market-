@@ -44,6 +44,7 @@ export type Product = {
   category: string;
   image_url: string;
   image_tone: string;
+  has_photo?: boolean;
   active: boolean;
   stock: number;
   created_at: string;

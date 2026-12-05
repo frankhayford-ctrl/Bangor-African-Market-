@@ -2,6 +2,8 @@ import Link from "next/link";
 import { ProductArt } from "@/components/ProductArt";
 import { canAccessStore, getCurrentProfile } from "@/lib/auth";
 import { money } from "@/lib/format";
+import { productPhotoSrc } from "@/lib/product-art";
+import { selectProductRows } from "@/lib/product-media";
 import { sql } from "@/lib/db";
 import type { Product } from "@/lib/types";
 
@@ -17,7 +19,7 @@ export default async function StoreProductsPage() {
   }
 
   const products = await sql<Product>(
-    "select * from products order by active desc, name",
+    selectProductRows("order by p.active desc, p.name"),
   );
 
   return (
@@ -44,10 +46,10 @@ export default async function StoreProductsPage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {products.map((product) => (
           <article key={product.id} className="overflow-hidden rounded-2xl border border-[var(--line)] bg-white/80">
-            <div className="aspect-[4/3]">
+            <div className="relative aspect-[4/3] overflow-hidden">
               <ProductArt
                 tone={product.image_tone}
-                imageUrl={product.image_url}
+                imageUrl={productPhotoSrc(product)}
                 name={product.name}
               />
             </div>
