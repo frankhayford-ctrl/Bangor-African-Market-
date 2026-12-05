@@ -5,10 +5,12 @@ import {
   PaymentDecision,
   PendingOrderActions,
 } from "@/components/OrderActions";
-import { PaymentPill, StatusPill } from "@/components/StatusPill";
+import { OrderStatusLive } from "@/components/OrderStatusLive";
 import { canAccessStore, getCurrentProfile } from "@/lib/auth";
 import { formatWhen, money } from "@/lib/format";
 import { allowedNextStatuses, getOrder, getOrderItems } from "@/lib/orders";
+import { getStatusReachedAt } from "@/lib/status-history";
+import { orderProgressSnapshot, trackerForOrder } from "@/lib/tracker";
 
 export default async function StoreOrderDetailPage({
   params,
@@ -31,6 +33,9 @@ export default async function StoreOrderDetailPage({
   const order = await getOrder(orderId);
   if (!order) notFound();
   const items = await getOrderItems(orderId);
+  const events = await getStatusReachedAt(order.id);
+  const progress = orderProgressSnapshot(order, events);
+  const tracker = trackerForOrder(order, events);
   const next = allowedNextStatuses(order.status, order.fulfillment_type).filter(
     (status) =>
       order.status !== "pending" ||
@@ -56,20 +61,15 @@ export default async function StoreOrderDetailPage({
               {formatWhen(order.created_at)}
             </p>
           </div>
-          <div className="flex gap-2">
-            <StatusPill status={order.status} />
-            <PaymentPill status={order.payment_status} />
-          </div>
         </div>
       </div>
 
-      <div className="panel space-y-4">
+      <OrderStatusLive initial={progress} watchActions />
+
+      <div className="panel space-y-4" data-order-actions="">
         <h2 className="font-display text-2xl text-[var(--brand)]">Actions</h2>
         {order.status === "cancelled" ? (
-          <p className="text-sm text-rose-950">
-            Rejected / Cancelled
-            {order.reject_reason ? ` — ${order.reject_reason}` : "."}
-          </p>
+          <p className="text-sm text-rose-950">{tracker.cancelledDetail}</p>
         ) : null}
         <PaymentDecision
           orderId={order.id}
@@ -97,7 +97,9 @@ export default async function StoreOrderDetailPage({
             label: status === "cancelled" ? "Cancel order" : undefined,
           }))}
         />
-        {order.fulfillment_type === "delivery" ? (
+        {order.fulfillment_type === "delivery" &&
+        order.status !== "cancelled" &&
+        order.status !== "delivered" ? (
           <p className="text-sm text-[var(--muted)]">
             When the order is Ready, mark it Out for delivery after a driver is
             assigned — or let the driver claim it from the driver board.

@@ -1,4 +1,5 @@
 import { withTransaction } from "./db";
+import { recordStatusReached } from "./status-history";
 import { stockIssueForLine } from "./stock";
 import type { Store } from "./types";
 
@@ -171,6 +172,7 @@ export async function placeOrder(
     if (!Number.isInteger(orderId)) {
       throw new CheckoutError("Could not place order", 500);
     }
+    await recordStatusReached(run, orderId, "pending");
 
     for (const line of lines) {
       await run(
