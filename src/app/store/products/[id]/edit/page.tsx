@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProductForm } from "@/components/ProductForm";
 import { canAccessStore, getCurrentProfile } from "@/lib/auth";
+import { selectProductRows } from "@/lib/product-media";
 import { sql } from "@/lib/db";
 import type { Product } from "@/lib/types";
 
@@ -23,7 +24,7 @@ export default async function EditProductPage({
   const { id } = await params;
   const productId = Number(id);
   if (!Number.isFinite(productId)) notFound();
-  const rows = await sql<Product>("select * from products where id = $1", [
+  const rows = await sql<Product>(selectProductRows("where p.id = $1"), [
     productId,
   ]);
   const product = rows[0];

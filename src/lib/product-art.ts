@@ -16,3 +16,22 @@ const TONES: Record<string, { from: string; to: string; mark: string }> = {
 export function productTone(tone: string) {
   return TONES[tone] ?? { from: "#1f6b45", to: "#0d3b28", mark: "Market" };
 }
+
+/** Uploaded photo when there is one, otherwise a photo link already saved on the product. */
+export function productPhotoSrc(product: {
+  id: number;
+  has_photo?: boolean;
+  image_url?: string | null;
+  updated_at?: string | Date | null;
+}): string {
+  if (product.has_photo === true) {
+    const version =
+      product.updated_at instanceof Date
+        ? product.updated_at.toISOString()
+        : typeof product.updated_at === "string" && product.updated_at
+          ? product.updated_at
+          : "1";
+    return `/api/products/${product.id}/photo?v=${encodeURIComponent(version)}`;
+  }
+  return (product.image_url ?? "").trim();
+}

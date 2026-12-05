@@ -3,6 +3,8 @@ import { ProductArt } from "@/components/ProductArt";
 import { AddToCartButton, OutOfStockLabel } from "@/components/AddToCartButton";
 import { getCurrentProfile } from "@/lib/auth";
 import { money } from "@/lib/format";
+import { productPhotoSrc } from "@/lib/product-art";
+import { selectProductRows } from "@/lib/product-media";
 import { sql } from "@/lib/db";
 import type { Product, Store } from "@/lib/types";
 
@@ -11,7 +13,7 @@ export default async function HomePage() {
   const storeRows = await sql<Store>("select * from store where id = 1");
   const store = storeRows[0];
   const products = await sql<Product>(
-    "select * from products where active = true order by category, name",
+    selectProductRows("where p.active = true order by p.category, p.name"),
   );
   const categories = [...new Set(products.map((p) => p.category))];
 
@@ -107,10 +109,13 @@ export default async function HomePage() {
                       key={product.id}
                       className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[color:rgba(255,250,241,0.9)] shadow-[0_16px_40px_rgba(28,36,28,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_22px_50px_rgba(28,36,28,0.08)]"
                     >
-                      <Link href={`/products/${product.id}`} className="block aspect-[4/3]">
+                      <Link
+                        href={`/products/${product.id}`}
+                        className="relative block aspect-[4/3] overflow-hidden"
+                      >
                         <ProductArt
                           tone={product.image_tone}
-                          imageUrl={product.image_url}
+                          imageUrl={productPhotoSrc(product)}
                           name={product.name}
                         />
                       </Link>
@@ -123,9 +128,11 @@ export default async function HomePage() {
                             >
                               {product.name}
                             </Link>
-                            <p className="mt-1 line-clamp-2 text-sm text-[var(--muted)]">
-                              {product.description}
-                            </p>
+                            {product.description ? (
+                              <p className="mt-1 line-clamp-2 break-words text-sm text-[var(--muted)]">
+                                {product.description}
+                              </p>
+                            ) : null}
                             {product.stock <= 0 ? (
                               <div className="mt-2">
                                 <OutOfStockLabel />

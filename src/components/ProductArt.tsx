@@ -13,12 +13,16 @@ export function ProductArt({
 }) {
   if (imageUrl) {
     return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={imageUrl}
-        alt={name}
-        className={`h-full w-full object-cover ${className}`}
-      />
+      <div className={`relative h-full w-full ${className}`}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={imageUrl}
+          alt={name}
+          loading="lazy"
+          decoding="async"
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+      </div>
     );
   }
 
@@ -29,6 +33,7 @@ export function ProductArt({
       style={{
         background: `radial-gradient(circle at 20% 20%, rgba(255,255,255,0.18), transparent 45%), linear-gradient(145deg, ${colors.from}, ${colors.to})`,
       }}
+      role="img"
       aria-label={name}
     >
       <div

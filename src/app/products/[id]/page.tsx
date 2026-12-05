@@ -4,6 +4,8 @@ import { AddToCartButton, OutOfStockLabel } from "@/components/AddToCartButton";
 import { ProductArt } from "@/components/ProductArt";
 import { getCurrentProfile } from "@/lib/auth";
 import { money } from "@/lib/format";
+import { productPhotoSrc } from "@/lib/product-art";
+import { selectProductRows } from "@/lib/product-media";
 import { sql } from "@/lib/db";
 import type { Product } from "@/lib/types";
 
@@ -16,9 +18,10 @@ export default async function ProductPage({
   const productId = Number(id);
   if (!Number.isFinite(productId)) notFound();
 
-  const rows = await sql<Product>("select * from products where id = $1", [
-    productId,
-  ]);
+  const rows = await sql<Product>(
+    selectProductRows("where p.id = $1 and p.active = true"),
+    [productId],
+  );
   const product = rows[0];
   if (!product || !product.active) notFound();
 
@@ -26,10 +29,10 @@ export default async function ProductPage({
 
   return (
     <div className="grid gap-8 lg:grid-cols-[1.05fr_0.95fr]">
-      <div className="overflow-hidden rounded-[2rem] border border-[var(--line)] aspect-[5/4]">
+      <div className="relative aspect-[5/4] overflow-hidden rounded-[2rem] border border-[var(--line)]">
         <ProductArt
           tone={product.image_tone}
-          imageUrl={product.image_url}
+          imageUrl={productPhotoSrc(product)}
           name={product.name}
         />
       </div>
@@ -44,7 +47,11 @@ export default async function ProductPage({
           <h1 className="mt-2 font-display text-4xl text-[var(--brand)] sm:text-5xl">
             {product.name}
           </h1>
-          <p className="mt-4 text-lg text-[var(--muted)]">{product.description}</p>
+          {product.description ? (
+            <p className="mt-4 whitespace-pre-line break-words text-lg text-[var(--muted)]">
+              {product.description}
+            </p>
+          ) : null}
         </div>
         <p className="font-display text-3xl text-[var(--ink)]">
           {money(product.price_cents)}
