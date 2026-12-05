@@ -2,9 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AcceptJobButton, OrderActions } from "@/components/OrderActions";
 import { StatusPill } from "@/components/StatusPill";
-import { canAccessDriver, getCurrentProfile } from "@/lib/auth";
+import { canAccessDriver, canAccessStore, getCurrentProfile } from "@/lib/auth";
+import { loadDriverJob } from "@/lib/driver-access";
 import { formatWhen, money } from "@/lib/format";
-import { getOrder, getOrderItems } from "@/lib/orders";
 
 export default async function DriverJobPage({
   params,
@@ -12,7 +12,7 @@ export default async function DriverJobPage({
   params: Promise<{ id: string }>;
 }) {
   const { profile } = await getCurrentProfile();
-  if (!profile || !canAccessDriver(profile.role)) {
+  if (!profile || (!canAccessDriver(profile.role) && !canAccessStore(profile.role))) {
     return (
       <div className="panel">
         <h1 className="font-display text-3xl text-[var(--brand)]">Job</h1>
@@ -24,12 +24,74 @@ export default async function DriverJobPage({
   const { id } = await params;
   const orderId = Number(id);
   if (!Number.isFinite(orderId)) notFound();
-  const order = await getOrder(orderId);
-  if (!order || order.fulfillment_type !== "delivery") notFound();
-  const items = await getOrderItems(orderId);
 
+  const view = await loadDriverJob(profile, orderId);
+  if (view.access === "blocked") {
+    return (
+      <div className="panel">
+        <h1 className="font-display text-3xl text-[var(--brand)]">Job</h1>
+        <p className="mt-2 text-[var(--muted)]">
+          This driver account is deactivated. An admin can turn it back on from
+          the driver pool.
+        </p>
+      </div>
+    );
+  }
+  if (view.access === "hidden") notFound();
+
+  if (view.access === "claim") {
+    const job = view.job;
+    const itemLabel = job.itemCount === 1 ? "1 item" : `${job.itemCount} items`;
+    return (
+      <div className="space-y-6">
+        <div>
+          <Link href="/driver" className="text-sm text-[var(--muted)] hover:text-[var(--brand)]">
+            ← Jobs
+          </Link>
+          <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h1 className="font-display text-4xl text-[var(--brand)]">
+                Delivery #{job.id}
+              </h1>
+              <p className="mt-1 text-[var(--muted)]">
+                Updated {formatWhen(job.updatedAt)}
+              </p>
+            </div>
+            <StatusPill status={job.status} />
+          </div>
+        </div>
+
+        <div className="panel space-y-3">
+          <h2 className="font-display text-2xl text-[var(--brand)]">Drop-off</h2>
+          <p className="text-sm">
+            <span className="text-[var(--muted)]">Address:</span> {job.deliveryAddress}
+          </p>
+          <p className="text-sm">
+            <span className="text-[var(--muted)]">Order:</span> {itemLabel} ·{" "}
+            {money(job.totalCents)}
+          </p>
+          <p className="text-sm text-[var(--muted)]">
+            Customer contact and the item list are shown after you accept this
+            delivery.
+          </p>
+        </div>
+
+        <div className="panel space-y-3">
+          <h2 className="font-display text-2xl text-[var(--brand)]">Actions</h2>
+          <AcceptJobButton orderId={job.id} />
+        </div>
+      </div>
+    );
+  }
+
+  const order = view.order;
+  const items = view.items;
+  const canAct = profile.role === "driver" || profile.role === "admin";
   const mine = order.driver_id === profile.id;
-  const open = !order.driver_id && order.status === "ready";
+  const open =
+    !order.driver_id &&
+    order.status === "ready" &&
+    order.payment_status === "confirmed";
 
   return (
     <div className="space-y-6">
@@ -67,8 +129,8 @@ export default async function DriverJobPage({
 
       <div className="panel space-y-3">
         <h2 className="font-display text-2xl text-[var(--brand)]">Actions</h2>
-        {open ? <AcceptJobButton orderId={order.id} /> : null}
-        {mine ? (
+        {canAct && open ? <AcceptJobButton orderId={order.id} /> : null}
+        {canAct && mine ? (
           <OrderActions
             orderId={order.id}
             endpoint="/api/driver/orders/status"
@@ -81,7 +143,7 @@ export default async function DriverJobPage({
             }
           />
         ) : null}
-        {!open && !mine ? (
+        {canAct && !open && !mine ? (
           <p className="text-sm text-[var(--muted)]">
             This job is assigned to another driver.
           </p>

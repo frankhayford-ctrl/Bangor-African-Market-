@@ -1,4 +1,4 @@
-import { canAccessAdmin, canAccessStore } from "@/lib/auth";
+import { customerOrderAccess } from "@/lib/driver-access";
 import { getOrder } from "@/lib/orders";
 import { getStatusReachedAt } from "@/lib/status-history";
 import { orderProgressSnapshot } from "@/lib/tracker";
@@ -20,11 +20,11 @@ export async function GET(
   const order = await getOrder(orderId);
   if (!order) return Response.json({ error: "Order not found" }, { status: 404 });
 
-  const isShopper = order.shopper_id === auth.profile.id;
-  const isStaff =
-    canAccessStore(auth.profile.role) || canAccessAdmin(auth.profile.role);
-  const isAssignedDriver = order.driver_id === auth.profile.id;
-  if (!isShopper && !isStaff && !isAssignedDriver) {
+  const access = await customerOrderAccess(auth.profile, order);
+  if (access === "hidden") {
+    return Response.json({ error: "Order not found" }, { status: 404 });
+  }
+  if (access === "deny") {
     return Response.json(
       { error: "You do not have access to this order" },
       { status: 403 },
