@@ -75,6 +75,45 @@ describe("product photos and descriptions", { concurrency: 1 }, () => {
     assert.match(productPhotoSrc(listed[0]), new RegExp(`/api/products/${productId}/photo`));
   });
 
+  test("a tall or wide photo keeps its whole frame", async () => {
+    const tall = await bandedJpeg(600, 1800, [
+      { left: 0, top: 0, width: 600, height: 240, color: { r: 210, g: 30, b: 30 } },
+      { left: 0, top: 240, width: 600, height: 1320, color: { r: 232, g: 214, b: 176 } },
+      { left: 0, top: 1560, width: 600, height: 240, color: { r: 20, g: 50, b: 190 } },
+    ]);
+    const wide = await bandedJpeg(1800, 600, [
+      { left: 0, top: 0, width: 240, height: 600, color: { r: 20, g: 150, b: 40 } },
+      { left: 240, top: 0, width: 1320, height: 600, color: { r: 232, g: 214, b: 176 } },
+      { left: 1560, top: 0, width: 240, height: 600, color: { r: 220, g: 120, b: 20 } },
+    ]);
+
+    const tallOut = await processProductPhoto(tall);
+    const wideOut = await processProductPhoto(wide);
+    assert.equal(tallOut.ok, true);
+    assert.equal(wideOut.ok, true);
+    if (!tallOut.ok || !wideOut.ok) return;
+
+    const tallMeta = await sharp(tallOut.bytes).metadata();
+    const wideMeta = await sharp(wideOut.bytes).metadata();
+    assert.equal(tallMeta.width, 400);
+    assert.equal(tallMeta.height, PHOTO_LONG_SIDE);
+    assert.equal(wideMeta.width, PHOTO_LONG_SIDE);
+    assert.equal(wideMeta.height, 400);
+
+    const tallTop = await pixelAt(tallOut.bytes, 20, 8);
+    const tallBottom = await pixelAt(tallOut.bytes, 20, 1190);
+    assert.ok(tallTop.r > 160 && tallTop.r > tallTop.b + 80, `top ${fmt(tallTop)}`);
+    assert.ok(
+      tallBottom.b > 140 && tallBottom.b > tallBottom.r + 60,
+      `bottom ${fmt(tallBottom)}`,
+    );
+
+    const wideLeft = await pixelAt(wideOut.bytes, 8, 20);
+    const wideRight = await pixelAt(wideOut.bytes, 1190, 20);
+    assert.ok(wideLeft.g > 110 && wideLeft.g > wideLeft.r + 40, `left ${fmt(wideLeft)}`);
+    assert.ok(wideRight.r > 160 && wideRight.r > wideRight.b + 80, `right ${fmt(wideRight)}`);
+  });
+
   test("png and webp are accepted and a small photo is not enlarged", async () => {
     const png = await sharp({
       create: { width: 40, height: 30, channels: 4, background: { r: 0, g: 70, b: 180, alpha: 1 } },
@@ -405,6 +444,53 @@ async function photoCount(productId: number) {
     [productId],
   );
   return Number(rows[0]?.count ?? 0);
+}
+
+async function bandedJpeg(
+  width: number,
+  height: number,
+  bands: {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+    color: { r: number; g: number; b: number };
+  }[],
+) {
+  const layers = await Promise.all(
+    bands.map(async (band) => ({
+      input: await sharp({
+        create: {
+          width: band.width,
+          height: band.height,
+          channels: 3,
+          background: band.color,
+        },
+      })
+        .jpeg()
+        .toBuffer(),
+      left: band.left,
+      top: band.top,
+    })),
+  );
+  return sharp({
+    create: { width, height, channels: 3, background: { r: 0, g: 0, b: 0 } },
+  })
+    .composite(layers)
+    .jpeg()
+    .toBuffer();
+}
+
+async function pixelAt(bytes: Buffer, x: number, y: number) {
+  const { data } = await sharp(bytes)
+    .extract({ left: x, top: y, width: 1, height: 1 })
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  return { r: data[0] ?? 0, g: data[1] ?? 0, b: data[2] ?? 0 };
+}
+
+function fmt(pixel: { r: number; g: number; b: number }) {
+  return `${pixel.r},${pixel.g},${pixel.b}`;
 }
 
 async function solidJpeg(width: number, height: number, rgb: { r: number; g: number; b: number }) {

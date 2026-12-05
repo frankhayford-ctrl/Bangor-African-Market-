@@ -13,14 +13,14 @@ export function ProductArt({
 }) {
   if (imageUrl) {
     return (
-      <div className={`relative h-full w-full ${className}`}>
+      <div className={`relative h-full w-full overflow-hidden bg-[#e4ded0] ${className}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={imageUrl}
           alt={name}
           loading="lazy"
           decoding="async"
-          className="absolute inset-0 h-full w-full object-cover"
+          className="absolute inset-0 h-full w-full object-contain"
         />
       </div>
     );

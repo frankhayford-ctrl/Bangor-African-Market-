@@ -52,8 +52,9 @@ export function bytesFromDb(value: unknown): Buffer | null {
 }
 
 /**
- * Check the file signature, resize the long side to about 1200 pixels,
- * and re-encode so EXIF (including location) is not kept.
+ * Check the file signature, scale the long side down to about 1200 pixels
+ * without cropping (fit inside, full aspect ratio kept), and re-encode so
+ * EXIF (including location) is not kept.
  */
 export async function processProductPhoto(
   input: Uint8Array | Buffer,
@@ -91,6 +92,7 @@ export async function processProductPhoto(
       .resize({
         width: PHOTO_LONG_SIDE,
         height: PHOTO_LONG_SIDE,
+        // `inside` scales down until both sides fit. It does not crop.
         fit: "inside",
         withoutEnlargement: true,
       });
