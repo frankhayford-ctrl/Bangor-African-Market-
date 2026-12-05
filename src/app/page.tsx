@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { ProductArt } from "@/components/ProductArt";
 import { AddToCartButton, OutOfStockLabel } from "@/components/AddToCartButton";
+import { ShopProductPhoto } from "@/components/ShopProductPhoto";
 import { getCurrentProfile } from "@/lib/auth";
 import { money } from "@/lib/format";
 import { productPhotoSrc } from "@/lib/product-art";
@@ -109,16 +109,13 @@ export default async function HomePage() {
                       key={product.id}
                       className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[color:rgba(255,250,241,0.9)] shadow-[0_16px_40px_rgba(28,36,28,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_22px_50px_rgba(28,36,28,0.08)]"
                     >
-                      <Link
-                        href={`/products/${product.id}`}
-                        className="relative block aspect-[4/3] overflow-hidden"
-                      >
-                        <ProductArt
+                      <div className="relative aspect-[4/3] overflow-hidden">
+                        <ShopProductPhoto
                           tone={product.image_tone}
                           imageUrl={productPhotoSrc(product)}
                           name={product.name}
                         />
-                      </Link>
+                      </div>
                       <div className="space-y-3 p-4">
                         <div className="flex items-start justify-between gap-3">
                           <div>

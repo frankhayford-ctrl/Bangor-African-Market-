@@ -56,13 +56,13 @@ export function PhotoDropzone({
         }
       >
         {previewUrl ? (
-          <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-[var(--line)] bg-white">
+          <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-[var(--line)] bg-[#e4ded0]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={previewUrl}
               alt={alt}
               data-photo-preview
-              className="absolute inset-0 h-full w-full object-cover"
+              className="absolute inset-0 h-full w-full object-contain"
             />
           </div>
         ) : (

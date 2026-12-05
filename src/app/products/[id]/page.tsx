@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AddToCartButton, OutOfStockLabel } from "@/components/AddToCartButton";
-import { ProductArt } from "@/components/ProductArt";
+import { ShopProductPhoto } from "@/components/ShopProductPhoto";
 import { getCurrentProfile } from "@/lib/auth";
 import { money } from "@/lib/format";
 import { productPhotoSrc } from "@/lib/product-art";
@@ -30,7 +30,7 @@ export default async function ProductPage({
   return (
     <div className="grid gap-8 lg:grid-cols-[1.05fr_0.95fr]">
       <div className="relative aspect-[5/4] overflow-hidden rounded-[2rem] border border-[var(--line)]">
-        <ProductArt
+        <ShopProductPhoto
           tone={product.image_tone}
           imageUrl={productPhotoSrc(product)}
           name={product.name}
