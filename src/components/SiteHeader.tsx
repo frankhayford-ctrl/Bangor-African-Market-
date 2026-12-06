@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { RoleSwitcher } from "./RoleSwitcher";
+import { demoRoleSwitchAllowed } from "@/lib/demo-role";
 import { isSampleDataMode } from "@/lib/db";
 import { roleLabel } from "@/lib/format";
 import type { AuthSource } from "@/lib/auth";
@@ -90,7 +91,7 @@ export function SiteHeader({
             </div>
           ) : null}
           {profile ? (
-            <RoleSwitcher current={profile.role} sampleMode={sampleMode} />
+            <RoleSwitcher current={profile.role} enabled={demoRoleSwitchAllowed()} />
           ) : null}
           <Link href="/cart" className="btn-secondary !px-3 !py-2 text-sm">
             Cart{cartCount > 0 ? ` (${cartCount})` : ""}

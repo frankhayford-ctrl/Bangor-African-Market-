@@ -71,8 +71,13 @@ describe("product photo frames", () => {
 
     assert.match(home, /ShopProductPhoto/);
     assert.match(detail, /ShopProductPhoto/);
+    assert.match(shop, /onClick=\{openFromClick\}/);
     assert.match(shop, /onDoubleClick/);
-    assert.match(shop, /pointer:\s*coarse/);
+    assert.equal(shop.includes("pointer: coarse"), false);
+    assert.match(
+      shop,
+      /function openFromClick[\s\S]*preventDefault\(\);\s*setOpen\(true\);/,
+    );
     assert.match(shop, /Enlarge/);
     assert.match(viewer, /role="dialog"/);
     assert.match(viewer, /aria-modal="true"/);
