@@ -9,16 +9,16 @@ const ROLES: Role[] = ["shopper", "store_owner", "driver", "admin"];
 
 export function RoleSwitcher({
   current,
-  sampleMode,
+  enabled,
 }: {
   current: Role;
-  sampleMode: boolean;
+  enabled: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
 
-  if (!sampleMode) return null;
+  if (!enabled) return null;
 
   async function onChange(role: Role) {
     setError("");
