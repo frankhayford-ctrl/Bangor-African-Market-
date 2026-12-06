@@ -38,6 +38,7 @@ export function ProductPhotoViewer({
     null,
   );
   const movedRef = useRef(false);
+  const openedAtRef = useRef(0);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<PhotoPan>({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
@@ -79,6 +80,7 @@ export function ProductPhotoViewer({
     const stage = stageRef.current;
     if (!dialog || !stage) return;
 
+    openedAtRef.current = performance.now();
     const previouslyFocused =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const previousOverflow = document.body.style.overflow;
@@ -223,6 +225,8 @@ export function ProductPhotoViewer({
   }
 
   function onStageClick(event: React.MouseEvent<HTMLDivElement>) {
+    // A double-click's second click can land on the backdrop just after open.
+    if (performance.now() - openedAtRef.current < 500) return;
     if (movedRef.current) {
       movedRef.current = false;
       return;
