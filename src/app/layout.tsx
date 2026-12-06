@@ -28,7 +28,7 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const { profile } = await getCurrentProfile();
+  const { profile, authSource } = await getCurrentProfile();
   let cartCount = 0;
   if (profile) {
     const rows = await sql<{ count: string }>(
@@ -41,7 +41,7 @@ export default async function RootLayout({
   return (
     <html lang="en">
       <body className={`${display.variable} ${body.variable} antialiased`}>
-        <SiteHeader profile={profile} cartCount={cartCount} />
+        <SiteHeader profile={profile} cartCount={cartCount} authSource={authSource} />
         <main className="mx-auto min-h-[calc(100vh-5rem)] max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
           {children}
         </main>

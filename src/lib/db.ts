@@ -56,7 +56,7 @@ async function startLocal(): Promise<PGlite> {
 }
 
 export function isSampleDataMode(): boolean {
-  return databaseUrl === "";
+  return (process.env.DATABASE_URL?.trim() ?? "") === "";
 }
 
 async function ensureReady(): Promise<void> {

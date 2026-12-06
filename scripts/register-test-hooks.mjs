@@ -10,7 +10,8 @@ function isProjectSource(parentURL) {
   const parent = fileURLToPath(parentURL);
   return (
     parent.startsWith(path.join(root, "src") + path.sep) ||
-    parent.startsWith(path.join(root, "scripts") + path.sep)
+    parent.startsWith(path.join(root, "scripts") + path.sep) ||
+    parent.startsWith(path.join(root, "cursor") + path.sep)
   );
 }
 
@@ -21,12 +22,25 @@ function fileIfExists(path) {
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier.startsWith("@/")) {
-      const base = `${root}src/${specifier.slice(2)}`;
+      const base = path.join(root, "src", specifier.slice(2));
       const file =
         fileIfExists(`${base}.ts`) ||
         fileIfExists(`${base}.tsx`) ||
         fileIfExists(base);
       if (file) return nextResolve(pathToFileURL(file).href, context);
+    }
+
+    if (
+      isProjectSource(context.parentURL) &&
+      specifier.endsWith(".js") &&
+      context.parentURL
+    ) {
+      for (const ext of [".ts", ".tsx"]) {
+        const url = new URL(specifier.replace(/\.js$/, ext), context.parentURL);
+        if (existsSync(fileURLToPath(url))) {
+          return nextResolve(url.href, context);
+        }
+      }
     }
 
     const bareRelative =

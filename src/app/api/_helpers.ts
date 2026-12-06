@@ -1,35 +1,20 @@
-import { requireIdentity } from "../../../cursor/identity";
 import {
   canAccessAdmin,
   canAccessDriver,
   canAccessStore,
-  ensureProfile,
+  requireRequestProfile,
 } from "@/lib/auth";
 import type { Profile, Role } from "@/lib/types";
 
 export async function requireProfile(request: Request): Promise<
-  | { profile: Profile; identity: { sub: string; email: string; name: string; simulated?: boolean } }
+  | {
+      profile: Profile;
+      authSource?: "platform" | "app";
+      identity: { sub: string; email: string; name: string; simulated?: boolean };
+    }
   | Response
 > {
-  const identity = await requireIdentity(request);
-  if (identity instanceof Response) return identity;
-  if (identity.kind === "key") {
-    return Response.json({ error: "API keys cannot use this app UI" }, { status: 403 });
-  }
-  const profile = await ensureProfile({
-    sub: identity.sub,
-    email: identity.email,
-    name: identity.name,
-  });
-  return {
-    profile,
-    identity: {
-      sub: identity.sub,
-      email: identity.email,
-      name: identity.name,
-      simulated: identity.simulated,
-    },
-  };
+  return requireRequestProfile(request);
 }
 
 export async function requireRole(
