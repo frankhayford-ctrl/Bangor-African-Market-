@@ -18,7 +18,7 @@ npm install
 env -u DATABASE_URL npm run dev
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Local runs simulate a signed-in viewer and seed sample products. Use the **Demo role** control in the header to try shopper, store owner, driver, and admin flows.
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Local runs simulate a signed-in viewer and seed sample products. Use the **Demo role** control in the header to try shopper, store owner, driver, and admin flows. That control is served only outside production, and only with sample data or `ALLOW_DEMO_ROLES=1`. The published app ignores the flag and does not change anyone's role from it.
 
 ## Roles
 
@@ -35,7 +35,7 @@ Nobody becomes an admin just by being the first person to sign in. Set `ADMIN_EM
 
 Listed emails are set to admin on each sign-in, so that role sticks. On a fresh production database, set the variable before the operator signs in — until then they are a shopper. After you add their email, they become admin the next time they sign in.
 
-Local sample data still uses the **Demo role** control. That switch will not stick for an email that is listed in `ADMIN_EMAILS`, because the next page load promotes them again.
+Local sample data still uses the **Demo role** control. That switch will not stick for an email that is listed in `ADMIN_EMAILS`, because the next page load promotes them again. On the published site the control is absent. Assign store owner or driver from Admin → Assign roles after that person has opened the app once. An email in `ADMIN_EMAILS` is set back to admin on the next visit, so preview those roles with a second account.
 
 ```bash
 ADMIN_EMAILS="owner@example.com, backup@example.com"
