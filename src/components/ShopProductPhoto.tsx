@@ -24,15 +24,8 @@ export function ShopProductPhoto({
   }
 
   function openFromClick(event: React.MouseEvent<HTMLDivElement>) {
-    const coarse = window.matchMedia("(pointer: coarse)").matches;
-    const fromKeyboard = event.detail === 0;
-    const fromChip =
-      event.target instanceof Element &&
-      Boolean(event.target.closest("[data-enlarge-photo]"));
-    if (coarse || fromKeyboard || fromChip || event.detail >= 2) {
-      event.preventDefault();
-      setOpen(true);
-    }
+    event.preventDefault();
+    setOpen(true);
   }
 
   return (
@@ -42,7 +35,7 @@ export function ShopProductPhoto({
         tabIndex={0}
         aria-label={`Enlarge photo of ${name}`}
         aria-haspopup="dialog"
-        title="Click Enlarge, or double-click the photo"
+        title="Click to enlarge"
         data-shop-photo
         onClick={openFromClick}
         onDoubleClick={() => setOpen(true)}
