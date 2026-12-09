@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { OrderStatusLive } from "@/components/OrderStatusLive";
 import { customerOrderAccess } from "@/lib/driver-access";
 import { getCurrentProfile } from "@/lib/auth";
+import { redirectTargetForShopper } from "@/lib/auth-http";
 import { formatWhen, money } from "@/lib/format";
 import { getOrder, getOrderItems } from "@/lib/orders";
 import { getStatusReachedAt } from "@/lib/status-history";
@@ -23,14 +24,8 @@ export default async function OrderDetailPage({
   if (!Number.isFinite(orderId)) notFound();
 
   const { profile } = await getCurrentProfile();
-  if (!profile) {
-    return (
-      <div className="panel">
-        <h1 className="font-display text-3xl text-[var(--brand)]">Order</h1>
-        <p className="mt-2 text-[var(--muted)]">Sign in to view this order.</p>
-      </div>
-    );
-  }
+  const destination = redirectTargetForShopper(profile, `/orders/${orderId}`);
+  if (!profile || destination) redirect(destination ?? "/sign-in");
 
   const order = await getOrder(orderId);
   if (!order) notFound();

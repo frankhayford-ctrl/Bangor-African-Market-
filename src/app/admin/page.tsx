@@ -3,6 +3,7 @@ import {
   AddDriverForm,
   AssignRoleForm,
   DriverActiveToggle,
+  TemporaryPasswordForm,
 } from "@/components/AdminForms";
 import { PaymentPill, StatusPill } from "@/components/StatusPill";
 import { canAccessAdmin, getCurrentProfile } from "@/lib/auth";
@@ -115,6 +116,19 @@ export default async function AdminPage() {
           <AssignRoleForm />
         </section>
       </div>
+
+      <section className="panel space-y-4">
+        <h2 className="font-display text-2xl text-[var(--brand)]">
+          Temporary password
+        </h2>
+        <p className="text-sm text-[var(--muted)]">
+          Email reset is not available. Set a temporary password for someone who
+          forgot theirs, or for an operator who needs a password before the app
+          is made public. The password replaces any previous one and is not sent
+          by email.
+        </p>
+        <TemporaryPasswordForm />
+      </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="panel space-y-4">

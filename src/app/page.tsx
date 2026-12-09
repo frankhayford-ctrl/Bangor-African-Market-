@@ -74,7 +74,10 @@ export default async function HomePage() {
           </div>
           {!profile ? (
             <p className="text-sm text-[var(--muted)]">
-              Sign in through Cursor to place an order.
+              <Link href="/sign-in" className="font-semibold text-[var(--brand)] hover:underline">
+                Sign in
+              </Link>{" "}
+              to place an order. You can browse without an account.
             </p>
           ) : null}
         </div>
@@ -150,9 +153,12 @@ export default async function HomePage() {
                             available={product.stock}
                           />
                         ) : (
-                          <p className="text-xs text-[var(--muted)]">
-                            Sign in to add items.
-                          </p>
+                          <Link
+                            href="/sign-in?next=/"
+                            className="text-sm font-semibold text-[var(--brand)] hover:underline"
+                          >
+                            Sign in to add items
+                          </Link>
                         )}
                       </div>
                     </article>

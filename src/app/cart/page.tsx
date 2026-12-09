@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { CartQtyControls } from "@/components/CartControls";
 import { ProductArt } from "@/components/ProductArt";
 import { getCurrentProfile } from "@/lib/auth";
+import { redirectTargetForShopper } from "@/lib/auth-http";
 import { money } from "@/lib/format";
 import { sql } from "@/lib/db";
 import { stockIssueForLine } from "@/lib/stock";
@@ -9,14 +11,8 @@ import type { CartItem } from "@/lib/types";
 
 export default async function CartPage() {
   const { profile } = await getCurrentProfile();
-  if (!profile) {
-    return (
-      <div className="panel">
-        <h1 className="font-display text-3xl text-[var(--brand)]">Cart</h1>
-        <p className="mt-2 text-[var(--muted)]">Sign in to view your cart.</p>
-      </div>
-    );
-  }
+  const destination = redirectTargetForShopper(profile, "/cart");
+  if (!profile || destination) redirect(destination ?? "/sign-in");
 
   const items = await sql<CartItem>(
     `select c.*, p.name, p.price_cents, p.image_tone, p.image_url, p.category,

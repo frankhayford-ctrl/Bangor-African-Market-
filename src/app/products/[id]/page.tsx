@@ -70,7 +70,12 @@ export default async function ProductPage({
             className="w-full sm:w-auto"
           />
         ) : (
-          <p className="text-sm text-[var(--muted)]">Sign in to add this to your cart.</p>
+          <Link
+            href={`/sign-in?next=/products/${product.id}`}
+            className="btn-secondary inline-flex"
+          >
+            Sign in to add to cart
+          </Link>
         )}
       </div>
     </div>

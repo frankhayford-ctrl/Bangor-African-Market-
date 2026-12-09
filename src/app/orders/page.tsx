@@ -1,20 +1,16 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { PaymentPill, StatusPill } from "@/components/StatusPill";
 import { getCurrentProfile } from "@/lib/auth";
+import { redirectTargetForShopper } from "@/lib/auth-http";
 import { formatWhen, money } from "@/lib/format";
 import { sql } from "@/lib/db";
 import type { Notification, Order } from "@/lib/types";
 
 export default async function OrdersPage() {
   const { profile } = await getCurrentProfile();
-  if (!profile) {
-    return (
-      <div className="panel">
-        <h1 className="font-display text-3xl text-[var(--brand)]">Orders</h1>
-        <p className="mt-2 text-[var(--muted)]">Sign in to see your orders.</p>
-      </div>
-    );
-  }
+  const destination = redirectTargetForShopper(profile, "/orders");
+  if (!profile || destination) redirect(destination ?? "/sign-in");
 
   const orders = await sql<Order>(
     "select * from orders where shopper_id = $1 order by created_at desc",

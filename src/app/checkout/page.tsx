@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { CheckoutForm } from "@/components/CheckoutForm";
 import { getCurrentProfile } from "@/lib/auth";
+import { redirectTargetForShopper } from "@/lib/auth-http";
 import { money } from "@/lib/format";
 import { sql } from "@/lib/db";
 import { stockIssueForLine } from "@/lib/stock";
@@ -8,14 +10,8 @@ import type { CartItem, Store } from "@/lib/types";
 
 export default async function CheckoutPage() {
   const { profile } = await getCurrentProfile();
-  if (!profile) {
-    return (
-      <div className="panel">
-        <h1 className="font-display text-3xl text-[var(--brand)]">Checkout</h1>
-        <p className="mt-2 text-[var(--muted)]">Sign in to checkout.</p>
-      </div>
-    );
-  }
+  const destination = redirectTargetForShopper(profile, "/checkout");
+  if (!profile || destination) redirect(destination ?? "/sign-in");
 
   const items = await sql<CartItem>(
     `select c.*, p.name, p.price_cents, p.image_tone, p.image_url, p.category,
