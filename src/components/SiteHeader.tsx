@@ -5,6 +5,7 @@ import { isSampleDataMode } from "@/lib/db";
 import { roleLabel } from "@/lib/format";
 import type { AuthSource } from "@/lib/auth";
 import type { Profile } from "@/lib/types";
+import { CSRF_FIELD, csrfTokenForForm } from "@/lib/auth-http";
 import {
   canAccessAdmin,
   canAccessDriver,
@@ -87,7 +88,7 @@ export function SiteHeader({
           ) : null}
           {profile && authSource === "app" ? (
             <div className="hidden md:block">
-              <SignOutButton />
+              <SignOutButton profileId={profile.id} />
             </div>
           ) : null}
           {profile ? (
@@ -112,7 +113,7 @@ export function SiteHeader({
               {canAccessStore(profile.role) ? <Link href="/store">Store</Link> : null}
               {canAccessDriver(profile.role) ? <Link href="/driver">Driver</Link> : null}
               {canAccessAdmin(profile.role) ? <Link href="/admin">Admin</Link> : null}
-              {authSource === "app" ? <SignOutButton /> : null}
+              {authSource === "app" ? <SignOutButton profileId={profile.id} /> : null}
             </div>
           </div>
         </div>
@@ -121,9 +122,11 @@ export function SiteHeader({
   );
 }
 
-function SignOutButton() {
+function SignOutButton({ profileId }: { profileId: string }) {
+  const csrf = csrfTokenForForm("sign-out", profileId);
   return (
     <form method="post" action="/api/auth/sign-out">
+      {csrf ? <input type="hidden" name={CSRF_FIELD} value={csrf} /> : null}
       <button type="submit" className="text-sm font-semibold text-[var(--brand)] hover:underline">
         Sign out
       </button>

@@ -1,7 +1,15 @@
 import Link from "next/link";
 import { AuthCard, AuthError } from "@/components/AuthCard";
 import { GoogleAuthLink } from "@/components/GoogleAuthLink";
-import { authErrorMessage, safeNextPath, signInProviders } from "@/lib/auth-http";
+import {
+  CSRF_FIELD,
+  authErrorMessage,
+  csrfNonceFromCookieHeader,
+  csrfTokenForForm,
+  safeNextPath,
+  signInProviders,
+} from "@/lib/auth-http";
+import { headers } from "next/headers";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +22,10 @@ export default async function SignUpPage({
   const next = safeNextPath(query.next);
   const message = authErrorMessage(query.error);
   const google = signInProviders().google;
+  const csrf = csrfTokenForForm(
+    "sign-up",
+    csrfNonceFromCookieHeader((await headers()).get("cookie")),
+  );
 
   return (
     <AuthCard
@@ -31,6 +43,7 @@ export default async function SignUpPage({
       ) : null}
       <form method="post" action="/api/auth/sign-up" className="space-y-4">
         <input type="hidden" name="next" value={next} />
+        {csrf ? <input type="hidden" name={CSRF_FIELD} value={csrf} /> : null}
         <label className="field">
           <span>Name</span>
           <input name="name" type="text" autoComplete="name" maxLength={80} />
