@@ -120,8 +120,14 @@ export function externalHost(request: Request): string {
   return host;
 }
 
+// The apps proxy can present these hosts as http, while the browser origin is https.
+function isGrokAppsHost(host: string): boolean {
+  return host.toLowerCase().endsWith(".apps.grok.bot");
+}
+
 export function externalOrigin(request: Request): string {
   const host = externalHost(request);
+  if (isGrokAppsHost(host)) return `https://${host}`;
   const forwarded = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
   const proto =
     forwarded === "https" || forwarded === "http"
@@ -131,11 +137,12 @@ export function externalOrigin(request: Request): string {
 }
 
 export function cookieSecure(request: Request): boolean {
+  if (isGrokAppsHost(externalHost(request))) return true;
   const forwarded = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
   if (forwarded === "https") return true;
   if (forwarded === "http") return false;
   if (new URL(request.url).protocol === "https:") return true;
-  return externalHost(request).endsWith(".apps.grok.bot");
+  return false;
 }
 
 export function sameOrigin(request: Request): boolean {
@@ -143,7 +150,8 @@ export function sameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return false;
   try {
-    return new URL(origin).origin === externalOrigin(request);
+    // URL.origin lowercases the host, so this stays case-insensitive.
+    return new URL(origin).origin === new URL(externalOrigin(request)).origin;
   } catch {
     return false;
   }
