@@ -31,6 +31,7 @@ describe("admin bootstrap", { concurrency: 1 }, () => {
         sub: "user:first-sign-in",
         email: "first@example.com",
         name: "First Person",
+        emailVerified: true,
       });
       assert.equal(first.role, "shopper");
 
@@ -66,6 +67,7 @@ describe("admin bootstrap", { concurrency: 1 }, () => {
           sub: "user:listed-owner",
           email: "owner@example.com",
           name: "Owner",
+          emailVerified: true,
         });
         assert.equal(created.role, "admin");
         const driverRow = await sql(
@@ -74,10 +76,19 @@ describe("admin bootstrap", { concurrency: 1 }, () => {
         );
         assert.equal(driverRow.length, 0);
 
+        const unverifiedListed = await ensureProfile({
+          sub: "user:listed-shopper",
+          email: "Second@Example.com",
+          name: "Second",
+          emailVerified: false,
+        });
+        assert.equal(unverifiedListed.role, "shopper");
+
         const promoted = await ensureProfile({
           sub: "user:listed-shopper",
           email: "Second@Example.com",
           name: "Second",
+          emailVerified: true,
         });
         assert.equal(promoted.role, "admin");
 
@@ -85,6 +96,7 @@ describe("admin bootstrap", { concurrency: 1 }, () => {
           sub: "user:legacy-admin",
           email: "legacy@example.com",
           name: "Legacy Still Admin",
+          emailVerified: true,
         });
         assert.equal(legacy.role, "admin");
         assert.equal(legacy.name, "Legacy Still Admin");
@@ -93,6 +105,7 @@ describe("admin bootstrap", { concurrency: 1 }, () => {
           sub: "user:not-listed",
           email: "stranger@example.com",
           name: "Stranger",
+          emailVerified: true,
         });
         assert.equal(stranger.role, "shopper");
       },

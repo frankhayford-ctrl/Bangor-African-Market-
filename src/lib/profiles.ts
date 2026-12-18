@@ -24,15 +24,19 @@ export function emailIsListedAdmin(
 
 /**
  * Create or refresh the signed-in person's profile.
- * A listed email is given the admin role. Everyone else starts as a shopper.
+ * ADMIN_EMAILS promotion applies only when the caller proved they control the
+ * email (platform gate or verified Google). Password sessions never promote.
  * An admin who is not listed stays an admin.
  */
 export async function ensureProfile(input: {
   sub: string;
   email: string;
   name: string;
+  /** True when the identity provider verified control of this email. */
+  emailVerified?: boolean;
 }): Promise<Profile> {
-  const promote = emailIsListedAdmin(input.email);
+  const promote =
+    input.emailVerified === true && emailIsListedAdmin(input.email);
   const existing = await sql<Profile>("select * from profiles where id = $1", [
     input.sub,
   ]);

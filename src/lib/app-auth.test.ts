@@ -229,7 +229,7 @@ describe("app accounts", { concurrency: 1 }, () => {
     }
   });
 
-  test("ADMIN_EMAILS promotes on sign-in and a new listed account is an admin", async () => {
+  test("password sign-up refuses ADMIN_EMAILS and never promotes on password sign-in", async () => {
     await withAdminEmails(undefined, async () => {
       const created = await signUp({
         email: "promote-me@example.com",
@@ -247,7 +247,7 @@ describe("app accounts", { concurrency: 1 }, () => {
         ip: "198.51.100.41",
       });
       assert.equal(signed.ok, true);
-      if (signed.ok) assert.equal(signed.profile.role, "admin");
+      if (signed.ok) assert.equal(signed.profile.role, "shopper");
 
       const listed = await signUp({
         email: "listed-new@example.com",
@@ -255,8 +255,8 @@ describe("app accounts", { concurrency: 1 }, () => {
         confirmPassword: "correcthorse1",
         ip: "198.51.100.42",
       });
-      assert.equal(listed.ok, true);
-      if (listed.ok) assert.equal(listed.profile.role, "admin");
+      assert.equal(listed.ok, false);
+      if (!listed.ok) assert.equal(listed.code, "reserved");
     });
   });
 

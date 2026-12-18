@@ -38,7 +38,8 @@ export type AuthErrorCode =
   | "unverified"
   | "link"
   | "config"
-  | "current";
+  | "current"
+  | "reserved";
 
 export const AUTH_ERROR_MESSAGES: Record<AuthErrorCode, string> = {
   invalid: "Email or password is incorrect.",
@@ -54,6 +55,8 @@ export const AUTH_ERROR_MESSAGES: Record<AuthErrorCode, string> = {
   link: "This Google account could not be linked to an existing user.",
   config: "Sign-in is not configured yet. The site owner needs to set AUTH_SECRET.",
   current: "The current password is incorrect.",
+  reserved:
+    "That email is reserved for an operator. Sign in through the private app gate or Google first, then set a password on Account.",
 };
 
 export function authErrorMessage(code: string | undefined | null): string | null {

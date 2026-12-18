@@ -154,6 +154,7 @@ export async function profileForSessionToken(
     sub: rows[0].id,
     email: rows[0].email,
     name: rows[0].name,
+    emailVerified: false,
   });
 }
 
@@ -170,6 +171,7 @@ export async function resolveViewer(input: {
       sub: input.claim.sub,
       email: input.claim.email,
       name: input.claim.name,
+      emailVerified: true,
     });
     return { profile, authSource: "platform" };
   }
@@ -183,6 +185,7 @@ export async function resolveViewer(input: {
       sub: input.claim.sub,
       email: input.claim.email,
       name: input.claim.name,
+      emailVerified: true,
     });
     return { profile, authSource: "platform" };
   }
@@ -237,11 +240,14 @@ export async function signUp(input: {
     [email],
   );
   if (existing.length > 0) return failure("exists");
+  // Operator addresses are claimed only after a verified identity (platform or
+  // Google). Password sign-up must not mint or lock those emails.
+  if (emailIsListedAdmin(email)) return failure("reserved");
 
   const id = `app:${crypto.randomUUID()}`;
   const passwordHash = await hashPassword(input.password);
   const name = displayName(input.name, email);
-  const role: Role = emailIsListedAdmin(email) ? "admin" : "shopper";
+  const role: Role = "shopper";
   try {
     await withTransaction(async (run: QueryFn) => {
       await run(
@@ -260,7 +266,12 @@ export async function signUp(input: {
     throw error;
   }
 
-  const profile = await ensureProfile({ sub: id, email, name });
+  const profile = await ensureProfile({
+    sub: id,
+    email,
+    name,
+    emailVerified: false,
+  });
   const token = await createSession(profile.id);
   return { ok: true, profile, token };
 }
@@ -319,7 +330,12 @@ export async function signInWithPassword(input: {
   await sql("delete from auth_attempts where kind = 'signin' and bucket_key = $1", [
     emailKey,
   ]);
-  const profile = await ensureProfile({ sub: row.id, email, name: "" });
+  const profile = await ensureProfile({
+    sub: row.id,
+    email,
+    name: "",
+    emailVerified: false,
+  });
   const token = await createSession(profile.id);
   return { ok: true, profile, token };
 }
@@ -346,6 +362,7 @@ async function refreshLinkedProfile(
       sub: profileId,
       email: emailForProfile,
       name,
+      emailVerified: true,
     });
   } catch (error) {
     if (!isUniqueViolation(error) || !current[0]) throw error;
@@ -353,6 +370,7 @@ async function refreshLinkedProfile(
       sub: profileId,
       email: current[0].email,
       name,
+      emailVerified: true,
     });
   }
 }
@@ -412,13 +430,19 @@ export async function signInWithGoogle(input: {
       sub: matches[0].id,
       email,
       name,
+      emailVerified: true,
     });
     const token = await createSession(profile.id);
     return { ok: true, profile, token };
   }
 
   const id = `app:${crypto.randomUUID()}`;
-  const profile = await ensureProfile({ sub: id, email, name });
+  const profile = await ensureProfile({
+    sub: id,
+    email,
+    name,
+    emailVerified: true,
+  });
   if (!ROLES.includes(profile.role)) return failure("link");
   try {
     await sql(
@@ -438,6 +462,7 @@ export async function signInWithGoogle(input: {
       sub: again[0].profile_id,
       email,
       name,
+      emailVerified: true,
     });
     const token = await createSession(existing.id);
     return { ok: true, profile: existing, token };

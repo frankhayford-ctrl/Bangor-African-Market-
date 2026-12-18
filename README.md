@@ -32,11 +32,11 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Local runs simulate a signe
 
 ## Admin access
 
-Nobody becomes an admin just by being the first person to sign in. Set `ADMIN_EMAILS` to a comma-separated list of operator emails. When someone whose email matches signs in, they receive the admin role. Matching ignores case and spaces around each address. Everyone else stays a shopper until an admin assigns a role. Accounts that are already admin stay admin even when their email is not on the list.
+Nobody becomes an admin just by being the first person to sign in. Set `ADMIN_EMAILS` in hosting (not in the repo) to a comma-separated list of operator emails. When someone whose **verified** email matches — platform gate while the app is private, or verified Google — they receive the admin role. Matching ignores case and spaces around each address. Email/password sign-up and password sign-in never grant admin from that list, and password sign-up refuses those addresses so nobody can claim them first. Everyone else stays a shopper until an admin assigns a role. Accounts that are already admin stay admin even when their email is not on the list.
 
-Listed emails are set to admin on each sign-in, so that role sticks. On a fresh production database, set the variable before the operator signs in — until then they are a shopper. After you add their email, they become admin the next time they sign in.
+On a fresh production database, set the variable before the operator opens the app through the private gate (or Google). Until then they are a shopper. After you add their email, they become admin the next time they sign in with a verified identity.
 
-Local sample data still uses the **Demo role** control. That switch will not stick for an email that is listed in `ADMIN_EMAILS`, because the next page load promotes them again. On the published site the control is absent. Assign store owner or driver from Admin → Assign roles after that person has opened the app once. An email in `ADMIN_EMAILS` is set back to admin on the next visit, so preview those roles with a second account.
+Local sample data still uses the **Demo role** control. That switch will not stick for an email that is listed in `ADMIN_EMAILS` when the simulated platform viewer is used, because the next page load promotes them again. On the published site the control is absent. Assign store owner or driver from Admin → Assign roles after that person has opened the app once.
 
 ```bash
 ADMIN_EMAILS="owner@example.com, backup@example.com"
@@ -48,8 +48,8 @@ Shoppers can browse without an account. Cart, checkout, and orders send them to 
 
 Two ways in:
 
-- **Email and password.** Passwords are hashed with Argon2id. The session cookie is httpOnly, SameSite=Lax, and Secure on HTTPS. Sign-in and sign-up are rate limited. Emails are stored in lowercase. A new account is a shopper. `ADMIN_EMAILS` still promotes a matching email to admin on sign-in. An existing admin stays an admin. Store owner and driver roles are still assigned by an admin. There is no way for someone to pick their own role.
-- **Google.** The button is shown only when both `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. A verified Google email is linked to an existing account with that email. An unverified Google email is rejected. If that person already linked a different Google account, the new one is not attached.
+- **Email and password.** Passwords are hashed with Argon2id. The session cookie is httpOnly, SameSite=Lax, and Secure on HTTPS. Sign-in and sign-up are rate limited. Emails are stored in lowercase. A new account is always a shopper. Operator emails in `ADMIN_EMAILS` cannot self-register with a password. An existing admin stays an admin. Store owner and driver roles are still assigned by an admin. There is no way for someone to pick their own role.
+- **Google.** The button is shown only when both `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. A verified Google email is linked to an existing account with that email and may receive admin when listed in `ADMIN_EMAILS`. An unverified Google email is rejected. If that person already linked a different Google account, the new one is not attached.
 
 While the app is still private, the platform JWT is used whenever it is present, so the app keeps working before you switch it to public. Set a password on **Account** (or have an admin set a temporary one) before that switch. After the app is public, the platform header is gone and the password or Google is how people sign in.
 
@@ -66,7 +66,7 @@ Set these in hosting. Do not commit them.
 | `AUTH_SECRET` | Yes, in production | Random string, at least 32 characters. Signs the Google state cookie and refuses to issue sessions in production when it is missing. |
 | `GOOGLE_CLIENT_ID` | Only for Google | OAuth client id. Leave unset to hide Google and keep email sign-in. |
 | `GOOGLE_CLIENT_SECRET` | Only for Google | OAuth client secret. Both values must be set or Google stays off. |
-| `ADMIN_EMAILS` | For operators | Already used. Comma-separated emails promoted to admin on sign-in. |
+| `ADMIN_EMAILS` | For operators | Comma-separated emails promoted to admin on verified platform or Google sign-in. Set in hosting; do not commit. |
 | `DATABASE_URL` | Provided by hosting | Postgres. Leave unset locally to use sample data. |
 
 Generate a secret with `openssl rand -base64 32`.

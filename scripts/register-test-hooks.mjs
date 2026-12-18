@@ -43,10 +43,12 @@ registerHooks({
       }
     }
 
+    // Treat only real module suffixes as extensions. Names like
+    // "./identity.dev" are bare and resolve to identity.dev.ts.
     const bareRelative =
       isProjectSource(context.parentURL) &&
       (specifier.startsWith("./") || specifier.startsWith("../")) &&
-      !/\.[a-zA-Z0-9]+$/.test(specifier);
+      !/\.(js|mjs|cjs|ts|tsx|json|node)$/i.test(specifier);
     if (bareRelative && context.parentURL) {
       for (const ext of [".ts", ".tsx", ".js", ".mjs"]) {
         const url = new URL(specifier + ext, context.parentURL);
