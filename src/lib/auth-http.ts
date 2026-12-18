@@ -149,9 +149,15 @@ export function cookieSecure(request: Request): boolean {
 }
 
 export function sameOrigin(request: Request): boolean {
-  if (request.headers.get("sec-fetch-site") === "cross-site") return false;
+  const site = request.headers.get("sec-fetch-site");
+  if (site === "cross-site") return false;
   const origin = request.headers.get("origin");
-  if (!origin) return false;
+  // Under `Referrer-Policy: no-referrer` (set by the apps proxy) browsers send
+  // `Origin: null`, or no Origin, on same-origin form posts. Sec-Fetch-Site is
+  // set by the browser and cannot be forged by a page, so "same-origin" there
+  // still proves the post came from this site. "same-site" is not enough:
+  // sibling *.apps.grok.bot apps are same-site.
+  if (!origin || origin === "null") return site === "same-origin";
   try {
     // URL.origin lowercases the host, so this stays case-insensitive.
     return new URL(origin).origin === new URL(externalOrigin(request)).origin;
@@ -218,13 +224,67 @@ export function oauthStateCookie(value: string, secure: boolean): string {
   });
 }
 
+function isPrivateIpv4(host: string): boolean {
+  const parts = host.split(".").map((part) => Number(part));
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+    return false;
+  }
+  const [a, b] = parts;
+  return (
+    a === 10 ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 169 && b === 254) ||
+    a === 0
+  );
+}
+
+/**
+ * True when the request's host is one a browser could not show in its address
+ * bar (a proxy rewrote Host to a container or cluster name). Loopback counts
+ * as internal only in production, so local dev keeps absolute URLs.
+ */
+export function isInternalHost(hostWithPort: string): boolean {
+  let hostname: string;
+  try {
+    hostname = new URL(`http://${hostWithPort}`).hostname.toLowerCase();
+  } catch {
+    return true;
+  }
+  if (hostname === "localhost" || hostname === "[::1]" || hostname.startsWith("127.")) {
+    return process.env.NODE_ENV === "production";
+  }
+  if (hostname.startsWith("[")) return /^\[(fc|fd|fe80:)/.test(hostname);
+  if (isPrivateIpv4(hostname)) return true;
+  if (!hostname.includes(".")) return true;
+  return /\.(internal|local|localdomain|lan|svc|cluster\.local|home\.arpa)$/.test(hostname);
+}
+
+/**
+ * Location header value. Same-app paths become relative (path + query) when
+ * the request host looks internal, so the browser resolves them against the
+ * origin it actually shows. Absolute URLs to other origins (Google) are kept.
+ */
+export function redirectLocation(request: Request, path: string): string {
+  const origin = new URL(externalOrigin(request)).origin;
+  const url = new URL(path, origin);
+  if (url.origin !== origin) return url.toString();
+  if (!isInternalHost(externalHost(request))) return url.toString();
+  const relative = `${url.pathname}${url.search}${url.hash}`;
+  // Never emit a scheme-relative ("//host") or backslash path.
+  if (!relative.startsWith("/") || relative.startsWith("//") || relative.startsWith("/\\")) {
+    return "/";
+  }
+  return relative;
+}
+
 export function redirectTo(
   request: Request,
   path: string,
   cookies: string[] = [],
 ): Response {
   const headers = new Headers();
-  headers.set("location", new URL(path, externalOrigin(request)).toString());
+  headers.set("location", redirectLocation(request, path));
   headers.set("cache-control", "private, no-store");
   for (const cookie of cookies) headers.append("set-cookie", cookie);
   return new Response(null, { status: 303, headers });
@@ -238,7 +298,10 @@ export function authErrorRedirect(
 ): Response {
   const params = new URLSearchParams({ error: code });
   if (nextPath !== undefined) params.set("next", safeNextPath(nextPath));
-  return redirectTo(request, `${page}?${params.toString()}`);
+  // Give anonymous forms a browser-bound CSRF nonce, so the re-rendered page
+  // can carry a token even where the browser hides the Origin header.
+  const cookies = page === "/account" ? [] : ensureCsrfNonceCookie(request);
+  return redirectTo(request, `${page}?${params.toString()}`, cookies);
 }
 
 export function redirectWithSession(
@@ -311,4 +374,140 @@ export function newOAuthState(nextPath: string): {
     exp: Date.now() + OAUTH_MAX_AGE * 1000,
   });
   return { state, verifier, challenge, sealed };
+}
+
+/*
+ * CSRF tokens.
+ *
+ * Stateless HMAC-SHA256 tokens, `<issuedAtSeconds>.<mac>`, where the MAC covers
+ * a purpose and a binding. Authenticated forms bind to the profile id. Anonymous
+ * forms bind to a random nonce kept in an HttpOnly cookie, so a token an
+ * attacker fetches cannot be replayed from the victim's browser (login CSRF).
+ *
+ * A valid token is accepted on its own; otherwise sameOrigin() decides.
+ */
+
+export const CSRF_FIELD = "_csrf";
+export const CSRF_TTL_SECONDS = 2 * 60 * 60;
+const CSRF_CLOCK_SKEW_SECONDS = 60;
+export const CSRF_NONCE_COOKIE = "bam_csrf";
+// __Host- cookies cannot carry a Domain attribute, so a sibling
+// *.apps.grok.bot app cannot plant a nonce it knows (cookie tossing).
+export const CSRF_NONCE_COOKIE_SECURE = "__Host-bam_csrf";
+const CSRF_NONCE_MAX_AGE = 60 * 60 * 24 * 7;
+
+export type CsrfPurpose = "password" | "sign-out" | "sign-in" | "sign-up";
+
+function csrfMac(purpose: CsrfPurpose, binding: string, issuedAt: number): string {
+  return createHmac("sha256", authSecret())
+    .update(JSON.stringify(["bam-csrf-v1", purpose, binding, issuedAt]))
+    .digest("base64url");
+}
+
+export function createCsrfToken(
+  purpose: CsrfPurpose,
+  binding: string,
+  now: number = Date.now(),
+): string {
+  if (!binding) throw new Error("A CSRF token needs a binding");
+  const issuedAt = Math.floor(now / 1000);
+  return `${issuedAt}.${csrfMac(purpose, binding, issuedAt)}`;
+}
+
+export function verifyCsrfToken(
+  token: string | null | undefined,
+  purpose: CsrfPurpose,
+  binding: string | null | undefined,
+  now: number = Date.now(),
+): boolean {
+  if (!token || !binding || token.length > 128) return false;
+  const match = /^(\d{1,12})\.([A-Za-z0-9_-]{43})$/.exec(token);
+  if (!match) return false;
+  const issuedAt = Number(match[1]);
+  const nowSeconds = Math.floor(now / 1000);
+  if (issuedAt > nowSeconds + CSRF_CLOCK_SKEW_SECONDS) return false;
+  if (nowSeconds - issuedAt > CSRF_TTL_SECONDS) return false;
+  let expected: string;
+  try {
+    expected = csrfMac(purpose, binding, issuedAt);
+  } catch (error) {
+    if (error instanceof AuthConfigError) return false;
+    throw error;
+  }
+  const left = Buffer.from(match[2]);
+  const right = Buffer.from(expected);
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
+/** Token for a rendered form. Empty when there is no binding or no AUTH_SECRET. */
+export function csrfTokenForForm(
+  purpose: CsrfPurpose,
+  binding: string | null | undefined,
+): string {
+  if (!binding) return "";
+  try {
+    return createCsrfToken(purpose, binding);
+  } catch (error) {
+    if (error instanceof AuthConfigError) return "";
+    throw error;
+  }
+}
+
+function validNonce(value: string | null): string | null {
+  return value && /^[A-Za-z0-9_-]{32,64}$/.test(value) ? value : null;
+}
+
+/**
+ * Nonce from a request. Over https only the __Host- cookie counts; the plain
+ * name is accepted only over http (local dev).
+ */
+export function csrfNonceFromRequest(request: Request): string | null {
+  const header = request.headers.get("cookie");
+  const hostCookie = validNonce(readCookie(header, CSRF_NONCE_COOKIE_SECURE));
+  if (cookieSecure(request)) return hostCookie;
+  return hostCookie ?? validNonce(readCookie(header, CSRF_NONCE_COOKIE));
+}
+
+/** Nonce for page rendering, where only the cookie header is at hand. */
+export function csrfNonceFromCookieHeader(header: string | null): string | null {
+  return (
+    validNonce(readCookie(header, CSRF_NONCE_COOKIE_SECURE)) ??
+    validNonce(readCookie(header, CSRF_NONCE_COOKIE))
+  );
+}
+
+export function csrfNonceCookie(nonce: string, secure: boolean): string {
+  return serializeCookie(secure ? CSRF_NONCE_COOKIE_SECURE : CSRF_NONCE_COOKIE, nonce, {
+    maxAge: CSRF_NONCE_MAX_AGE,
+    secure,
+  });
+}
+
+/** Set-Cookie values that give the browser a nonce if it has none yet. */
+export function ensureCsrfNonceCookie(request: Request): string[] {
+  if (csrfNonceFromRequest(request)) return [];
+  return [csrfNonceCookie(randomBytes(32).toString("base64url"), cookieSecure(request))];
+}
+
+/**
+ * The CSRF gate for auth form posts: a valid bound token, or a request that
+ * sameOrigin() accepts. Without a valid token, a cross-site Sec-Fetch-Site or
+ * a mismatched real Origin is rejected.
+ */
+export function verifyCsrfRequest(
+  request: Request,
+  input: {
+    purpose: CsrfPurpose;
+    binding: string | null | undefined;
+    token: string | null | undefined;
+    now?: number;
+  },
+): boolean {
+  if (verifyCsrfToken(input.token, input.purpose, input.binding, input.now)) return true;
+  return sameOrigin(request);
+}
+
+export function csrfFormValue(form: FormData | null): string | null {
+  const value = form?.get(CSRF_FIELD);
+  return typeof value === "string" ? value : null;
 }

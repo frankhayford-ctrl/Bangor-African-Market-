@@ -1,7 +1,12 @@
 import { AuthCard, AuthError } from "@/components/AuthCard";
 import { getCurrentProfile } from "@/lib/auth";
 import { hasPassword } from "@/lib/app-auth";
-import { authErrorMessage, redirectTargetForShopper } from "@/lib/auth-http";
+import {
+  CSRF_FIELD,
+  authErrorMessage,
+  csrfTokenForForm,
+  redirectTargetForShopper,
+} from "@/lib/auth-http";
 import { roleLabel } from "@/lib/format";
 import { redirect } from "next/navigation";
 
@@ -21,6 +26,7 @@ export default async function AccountPage({
   const message = authErrorMessage(query.error);
   const passwordSet = await hasPassword(profile.id);
   const platform = authSource === "platform";
+  const csrf = csrfTokenForForm("password", profile.id);
 
   return (
     <AuthCard
@@ -55,6 +61,7 @@ export default async function AccountPage({
       ) : null}
       <AuthError message={message} />
       <form method="post" action="/api/auth/password" className="space-y-4">
+        {csrf ? <input type="hidden" name={CSRF_FIELD} value={csrf} /> : null}
         {passwordSet ? (
           <label className="field">
             <span>Current password</span>

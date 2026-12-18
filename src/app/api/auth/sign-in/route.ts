@@ -3,9 +3,11 @@ import {
   AuthConfigError,
   authErrorRedirect,
   clientIp,
+  csrfFormValue,
+  csrfNonceFromRequest,
   redirectWithSession,
   safeNextPath,
-  sameOrigin,
+  verifyCsrfRequest,
 } from "@/lib/auth-http";
 
 export const runtime = "nodejs";
@@ -13,7 +15,12 @@ export const runtime = "nodejs";
 export async function POST(request: Request) {
   const form = await request.formData().catch(() => null);
   const next = safeNextPath(form ? String(form.get("next") ?? "") : "/");
-  if (!sameOrigin(request)) {
+  const verified = verifyCsrfRequest(request, {
+    purpose: "sign-in",
+    binding: csrfNonceFromRequest(request),
+    token: csrfFormValue(form),
+  });
+  if (!verified) {
     return authErrorRedirect(request, "/sign-in", "origin", next);
   }
   try {
